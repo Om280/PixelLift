@@ -29,7 +29,7 @@ test('background removal: progress, preview, downloads, reset and clear', async 
   await p.getByTestId('remove-bg').click()
   await expect(p.getByTestId('progress')).toBeVisible()
   await expect(p.getByTestId('after-image')).toBeVisible()
-  await expect(p.getByText('CPU (WebAssembly)')).toBeVisible()
+  await expect(p.getByText('CPU · 1 thread')).toBeVisible()
 
   const cut = await samplePixels(p.getByTestId('after-image'), [[2, 2], [240, 180]])
   expect(cut).toMatchObject({ width: 480, height: 360, type: 'image/png' })
@@ -130,4 +130,18 @@ test('comparison slider is keyboard operable and zoom works', async ({ page }) =
   const before = await zoom.textContent()
   await p.getByRole('button', { name: 'Zoom in' }).click()
   await expect(zoom).not.toHaveText(before!)
+})
+
+test('processor preference can be switched before the first run', async ({ page }) => {
+  await upload(page, 'remove', 'vase.jpg')
+  const p = panel(page, 'remove')
+  await expect(p.getByTestId('processor-auto')).toHaveAttribute('aria-pressed', 'true')
+  await p.getByTestId('processor-cpu').click()
+  await expect(p.getByTestId('processor-cpu')).toHaveAttribute('aria-pressed', 'true')
+  await expect(p.getByText(/Runs on the CPU/)).toBeVisible()
+  await p.getByTestId('remove-bg').click()
+  await expect(p.getByTestId('after-image')).toBeVisible()
+  // The model is now loaded; switching asks for a reload instead of silently doing nothing.
+  await p.getByTestId('processor-gpu').click()
+  await expect(p.getByText(/Reload the page to switch processor/)).toBeVisible()
 })

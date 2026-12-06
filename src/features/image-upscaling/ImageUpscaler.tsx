@@ -63,6 +63,7 @@ export function ImageUpscaler({ active, handoff }: { active: boolean; handoff: H
 
   // Cutout handed over from the background remover.
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- async decode of an incoming cutout
     if (handoff) void openFile(handoff.blob, handoff.name, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to a new handoff id
   }, [handoff?.id])
@@ -146,7 +147,7 @@ export function ImageUpscaler({ active, handoff }: { active: boolean; handoff: H
           }
         >
           {s.fromCutout && (
-            <p className="mb-2 inline-flex items-center gap-1.5 rounded-[3px] bg-clay-900/60 px-1.5 py-0.5 text-[11px] text-clay-400" data-testid="from-cutout">
+            <p className="mb-2 inline-flex items-center gap-1.5 rounded-[3px] bg-accent-900/60 px-1.5 py-0.5 text-[11px] text-accent-400" data-testid="from-cutout">
               <Scissors size={11} /> From background remover
             </p>
           )}

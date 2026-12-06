@@ -9,13 +9,21 @@ export class BackgroundRemovalError extends Error {
   }
 }
 export const getBrowserCapabilities = () => ({ webgpu: false, wasm: true })
+export type Processor = 'auto' | 'gpu' | 'cpu'
+export type ProcessorInfo = { webgpu: boolean; gpuFailedBefore: boolean; active: Processor | null; cpuThreads: number }
+let pref: Processor = 'auto'
+let active: Processor | null = null
+export const getProcessorPref = () => pref
+export const setProcessorPref = (p: Processor) => void (pref = p)
+export const getProcessorInfo = (): ProcessorInfo => ({ webgpu: false, gpuFailedBefore: false, active, cpuThreads: 1 })
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export async function removeBackground(
   input: Blob,
   options: { onProgress?: (p: RemovalProgress) => void; signal?: AbortSignal } = {},
-): Promise<BackgroundRemovalResult> {
+): Promise<BackgroundRemovalResult & { threads: number }> {
+  active ??= pref
   const notify = options.onProgress ?? (() => {})
   notify({ stage: 'downloading', progress: 0.3, message: 'Downloading local model…' })
   await delay(300)
@@ -34,5 +42,5 @@ export async function removeBackground(
   bmp.close()
   const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'))
   notify({ stage: 'finishing', progress: 1, message: 'Background removed' })
-  return { blob, width: c.width, height: c.height, provider: 'wasm', quality: 'quality', durationMs: 600 }
+  return { blob, width: c.width, height: c.height, provider: 'wasm', threads: 1, quality: 'quality', durationMs: 600 }
 }

@@ -10,7 +10,7 @@ browser. Images are never uploaded. There are no accounts, no API keys and no se
 
 **Background Remover**
 - Drag and drop, file picker or paste (PNG, JPEG, WebP, up to 40 MB / 40 MP).
-- BiRefNet segmentation via [`@bg0/browser`](https://github.com/opencoredev/bg0): WebGPU when it works, WebAssembly otherwise.
+- BiRefNet segmentation via [`@bg0/browser`](https://github.com/opencoredev/bg0) on the **GPU (WebGPU)** or **CPU (multi-threaded WebAssembly)**. A Processor control offers Auto / GPU / CPU, and each result reports what it actually ran on.
 - Real download progress for the model. Inference is shown as an indeterminate state because the library reports no per-step progress.
 - Before/after comparison slider, zoom (wheel, buttons, Fit, 1:1) and pan, on a transparency checkerboard.
 - Backdrop preview: transparent, white, black, neutral greys, a custom colour or an uploaded image.
@@ -30,8 +30,10 @@ Both tools stay mounted, so switching tabs never loses a result.
 ([Motion](https://motion.dev)): the sliding tab indicator, tool transitions, staggered inspector
 panels, and a wipe-reveal when a result arrives. Zoom springs toward the cursor (wheel, buttons,
 double-click). Drag-to-pan and the divider track the pointer 1:1, and panning rubber-bands at the
-edges. On mouse/trackpad devices a soft cursor ring follows the native cursor: it grows over
-controls and shows a ↔ / move glyph over the canvas. The drop zone has a pointer spotlight and the
+edges. On mouse/trackpad devices the pointer works as an **eraser**: it briefly "removes the
+background" of the app itself, revealing the transparency checkerboard along its trail, and the
+UI heals back within about 0.7 s. A soft ring follows the native cursor: it grows over controls
+and shows a ↔ / move glyph over the image canvas, where the eraser is off. The drop zone has a pointer spotlight and the
 About dialog "materializes" in and out. Touch devices get none of the cursor effects, and
 `prefers-reduced-motion` turns the springs into instant changes.
 
@@ -60,10 +62,18 @@ upsamples the predicted mask back to the original resolution as the PNG alpha ch
 WebGPU first. If WebGPU is missing, fails to load or returns a corrupt mask, the library remembers
 that for the browser and retries on WebAssembly. The result panel reports which one actually ran.
 
-The library runs inference on the calling thread. When the WASM path will be used, PixelLift turns
-on ONNX Runtime's worker proxy (`env.backends.onnx.wasm.proxy`) so the UI stays responsive. In
-testing, the longest main-thread stall during a 24 s run was about 230 ms. The proxy is incompatible
-with WebGPU, so it stays off there.
+**Processor choice.** *Auto* uses WebGPU unless it has already failed on this device. *GPU*
+retries WebGPU each session. *CPU* always uses WebAssembly. ONNX Runtime can't switch backends
+once loaded, so a change after the first run asks for a page reload. Some GPU drivers mis-run this
+model: on the Intel Iris Xe test laptop, WebGPU returned a flat, meaningless mask in both fp16 and
+fp32. bg0 detects that and falls back to the CPU, and the UI says so.
+
+**CPU speed.** The site is served cross-origin isolated (`COOP: same-origin`,
+`COEP: credentialless`; see `vercel.json` and `vite.config.ts`), so ONNX Runtime runs
+**multi-threaded** WebAssembly (up to 4 threads). On the test laptop a cached 480×360 cutout took
+10.7 s on 4 threads, against 24 s on one. Inference is also proxied to a worker
+(`env.backends.onnx.wasm.proxy`), so the UI stays responsive; the proxy is incompatible with WebGPU,
+so it stays off on the GPU path.
 
 ## How AI upscaling works
 
@@ -97,9 +107,9 @@ transparency with white.
 - **Model downloads are not image uploads.** On first use the browser fetches:
   - BiRefNet-lite from `huggingface.co`: about 192 MB fp32 for WASM, smaller fp16 for WebGPU. bg0
     caches it in the Cache API or IndexedDB.
-  - The ONNX Runtime WebAssembly binary (about 21 MB, 5 MB gzipped). The production build bundles a copy,
-    and Transformers.js can also resolve it from `cdn.jsdelivr.net`. Which source a given build uses at
-    runtime has not been verified.
+  - The ONNX Runtime WebAssembly runtime (about 21 MB, 5 MB gzipped) from `cdn.jsdelivr.net`, which
+    is Transformers.js's default. This was verified in the production build. The build also emits a
+    local copy, but it is never fetched.
   - ESRGAN-Slim weights from this site's own `/models/esrgan-slim/` (copied from `node_modules` by
     `scripts/copy-models.mjs`; ignored by git).
 
@@ -118,10 +128,26 @@ Tested here: Microsoft Edge (Chromium) on Windows 11 with Intel integrated graph
 browser WebGPU produced an invalid mask, and bg0 correctly fell back to WASM. Other browsers in the
 table are expected from the libraries' support, but were not tested.
 
+## Deploying to Vercel
+
+The repo is ready to import as-is:
+
+1. In Vercel, choose **Add New → Project** and import `Om280/PixelLift`.
+2. Keep the detected settings. `vercel.json` already sets the Vite framework, `npm ci`,
+   `npm run build` and the `dist` output.
+3. Click **Deploy**.
+
+Or from a terminal: `npx vercel` (preview) and `npx vercel --prod`.
+
+`vercel.json` also sends the cross-origin isolation headers (multi-threaded CPU inference),
+long-lived caching for hashed assets and the model weights, and a few hardening headers. No
+environment variables, API keys or serverless functions are needed. It is a fully static site,
+and every image is processed in the visitor's browser.
+
 ## Development
 
 ```bash
-npm install          # Node 20+; install scripts for sharp/onnxruntime-node are not needed
+npm install          # Node 20.19+
 npm run dev          # http://localhost:5173 (copies ESRGAN weights into public/ first)
 npm run build        # type-check + production build into dist/
 npm run preview
@@ -148,13 +174,15 @@ Fixtures in `e2e/fixtures` are generated by `python scripts/make-fixtures.py` (n
 
 - First runs are slow: the model download, plus WebGL shader compilation for the upscaler
   (about 70 s on the test iGPU, about 7 s on later runs at the same size).
-- WASM background removal is single-threaded. Multithreading would need cross-origin isolation
-  (COOP/COEP), which can break the model and CDN fetches.
+- Multi-threaded CPU inference needs cross-origin isolation. Safari doesn't support
+  `COEP: credentialless`, so it stays single-threaded there (it still works).
+- WebGPU correctness depends on the GPU driver. Where it fails the CPU is used, so there is no GPU speed-up on those devices.
 - Some image-processing steps (decode, mask compositing, alpha recombination) still run on the main thread.
 - The BiRefNet mask is predicted at 512×512 and upsampled, so very fine hair on large images can soften.
 - No manual mask brush yet.
 - The output tensor is materialised in full, so very large upscales are memory bound. That is why the limits exist.
-- Model files are fetched from Hugging Face (and possibly jsDelivr for ONNX Runtime) on first use.
+- Model files are fetched from Hugging Face, and the ONNX Runtime binary from jsDelivr, on first use.
+- Keep the tab visible while upscaling: UpscalerJS yields between tiles with `requestAnimationFrame`, which browsers pause in background tabs, so it resumes when you return.
 
 ## Credits and licenses
 

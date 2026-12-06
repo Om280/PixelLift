@@ -17,6 +17,7 @@ test('real models: remove background, then AI-upscale the cutout 2× with alpha 
   expect(cut.pixels[0][3]).toBeLessThan(10) // studio wall removed
   expect(cut.pixels[2][3]).toBeLessThan(10)
   expect(cut.pixels[1][3]).toBeGreaterThan(245) // vase body kept
+  await page.waitForTimeout(1500) // let the wipe-reveal settle
   await page.screenshot({ path: 'docs/screenshot-remove.png' })
 
   await rm.getByTestId('send-to-upscaler').click()
@@ -34,5 +35,6 @@ test('real models: remove background, then AI-upscale the cutout 2× with alpha 
   const [r, g, b] = out.pixels[1]
   expect(r).toBeGreaterThan(g + 40)
   expect(r).toBeGreaterThan(b + 60)
+  await page.waitForTimeout(1500)
   await page.screenshot({ path: 'docs/screenshot-upscale.png' })
 })

@@ -11,9 +11,9 @@
   --color-ink-400: #85837c;
   --color-ink-300: #a9a69e;
   --color-ink-100: #e7e4dd;
-  --color-clay-500: #c96f4f;
-  --color-clay-400: #d9876a;
-  --color-clay-900: #3a2219;
+  --color-accent-500: #5e8fdc;
+  --color-accent-400: #8db2ee;
+  --color-accent-900: #15233a;
   --color-ok: #8fb08a;
   --color-danger: #e0796a;
 
@@ -38,11 +38,11 @@
     font-feature-settings: 'tnum' 1, 'cv11' 1;
   }
   ::selection {
-    background: var(--color-clay-500);
+    background: var(--color-accent-500);
     color: #fff;
   }
   :focus-visible {
-    outline: 2px solid var(--color-clay-400);
+    outline: 2px solid var(--color-accent-400);
     outline-offset: 2px;
   }
   button:disabled {
@@ -76,16 +76,16 @@
     transition-duration: 60ms;
   }
   .btn-primary:hover:not(:disabled) {
-    box-shadow: 0 6px 20px -8px rgb(201 111 79 / 0.65);
+    box-shadow: 0 6px 20px -8px rgb(94 143 220 / 0.65);
   }
   .btn:disabled {
     @apply opacity-40;
   }
   .btn-primary {
-    @apply border-clay-500 bg-clay-500 text-[#1a0f0a] font-medium;
+    @apply border-accent-500 bg-accent-500 text-[#08111f] font-medium;
   }
   .btn-primary:hover:not(:disabled) {
-    @apply border-clay-400 bg-clay-400;
+    @apply border-accent-400 bg-accent-400;
   }
   .btn-ghost {
     @apply border-transparent bg-transparent text-ink-300;
@@ -134,14 +134,14 @@
   }
 }
 
-/* Drop-zone spotlight: a soft clay glow under the pointer (vars set from JS). */
+/* Drop-zone spotlight: a soft accent glow under the pointer (vars set from JS). */
 .spotlight::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgb(201 111 79 / 0.13), transparent 65%);
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgb(94 143 220 / 0.13), transparent 65%);
   transition: opacity 300ms ease;
 }
 .spotlight:hover::before {
@@ -199,7 +199,7 @@ dialog[open]::backdrop {
 }
 
 .indeterminate {
-  background: linear-gradient(90deg, transparent, var(--color-clay-500), transparent);
+  background: linear-gradient(90deg, transparent, var(--color-accent-500), transparent);
   background-size: 40% 100%;
   background-repeat: no-repeat;
   animation: slide 1.2s ease-in-out infinite;
@@ -215,7 +215,7 @@ dialog[open]::backdrop {
 @media (prefers-reduced-motion: reduce) {
   .indeterminate {
     animation: none;
-    background: var(--color-clay-500);
+    background: var(--color-accent-500);
     opacity: 0.5;
   }
   * {

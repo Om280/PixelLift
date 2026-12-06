@@ -16,6 +16,7 @@ import {
   type CutoutResult,
   type RemovalProgress,
 } from '../../services/background-removal'
+import { ProcessorPicker } from './ProcessorPicker'
 import { downloadBlob, exportImage, type Backdrop } from '../../services/image-processing/canvas'
 import { ACCEPT_ATTR, formatBytes, formatDims, makeFilename, validateFile, ImageInputError } from '../../utils/files'
 
@@ -158,6 +159,7 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
         </Section>
 
         <Section title="Remove background">
+          <ProcessorPicker disabled={running} result={result} />
           <Swap k={running ? 'running' : 'idle'}>
           {running ? (
             <div className="space-y-3">
@@ -177,7 +179,7 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
                   rows={[
                     ['Output', `${formatDims(result.width, result.height)} PNG`],
                     ['Size', formatBytes(result.blob.size)],
-                    ['Ran on', result.provider === 'webgpu' ? 'GPU (WebGPU)' : 'CPU (WebAssembly)'],
+                    ['Ran on', result.provider === 'webgpu' ? 'GPU (WebGPU)' : `CPU · ${result.threads > 1 ? `${result.threads} threads` : '1 thread'}`],
                     ['Time', `${(result.durationMs / 1000).toFixed(1)} s`],
                   ]}
                 />
@@ -204,21 +206,21 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
                   />
                 ))}
                 <label
-                  className={`relative h-7 w-7 cursor-pointer overflow-hidden rounded-[3px] border ${backdrop.kind === 'color' && !SWATCHES.some((x) => x.color === backdrop.color) ? 'border-clay-400 ring-1 ring-clay-400' : 'border-ink-600'}`}
+                  className={`relative h-7 w-7 cursor-pointer overflow-hidden rounded-[3px] border ${backdrop.kind === 'color' && !SWATCHES.some((x) => x.color === backdrop.color) ? 'border-accent-400 ring-1 ring-accent-400' : 'border-ink-600'}`}
                   title="Custom colour"
-                  style={{ background: 'conic-gradient(#d9876a,#c9c4ba,#7d7f82,#2f2f2d,#d9876a)' }}
+                  style={{ background: 'conic-gradient(#8db2ee,#c9c4ba,#7d7f82,#2f2f2d,#8db2ee)' }}
                 >
                   <span className="sr-only">Custom colour</span>
                   <input
                     type="color"
                     className="absolute inset-0 cursor-pointer opacity-0"
-                    value={backdrop.kind === 'color' ? backdrop.color : '#c96f4f'}
+                    value={backdrop.kind === 'color' ? backdrop.color : '#5e8fdc'}
                     onChange={(e) => setBackdrop({ kind: 'color', color: e.target.value })}
                   />
                 </label>
                 <button
                   type="button"
-                  className={`btn btn-icon h-7 w-7 ${backdrop.kind === 'image' ? 'border-clay-400' : ''}`}
+                  className={`btn btn-icon h-7 w-7 ${backdrop.kind === 'image' ? 'border-accent-400' : ''}`}
                   aria-label="Use an image as backdrop"
                   title="Image backdrop"
                   onClick={() => bgInput.current?.click()}
@@ -282,7 +284,7 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
             <Section title="Next">
               <button
                 type="button"
-                className="group btn w-full justify-between border-clay-500/60 text-clay-400 hover:text-clay-400"
+                className="group btn w-full justify-between border-accent-500/60 text-accent-400 hover:text-accent-400"
                 onClick={() => onSendToUpscaler(result.blob, makeFilename(s.name, 'cutout', 'image/png'))}
                 data-testid="send-to-upscaler"
               >
@@ -327,7 +329,7 @@ function Swatch({ label, selected, onClick, style, className = '' }: { label: st
       aria-pressed={selected}
       title={label}
       onClick={onClick}
-      className={`h-7 w-7 rounded-[3px] border transition-[transform,box-shadow,border-color] duration-200 ease-out hover:scale-110 active:scale-95 ${className} ${selected ? 'border-clay-400 ring-1 ring-clay-400' : 'border-ink-600 hover:border-ink-400'}`}
+      className={`h-7 w-7 rounded-[3px] border transition-[transform,box-shadow,border-color] duration-200 ease-out hover:scale-110 active:scale-95 ${className} ${selected ? 'border-accent-400 ring-1 ring-accent-400' : 'border-ink-600 hover:border-ink-400'}`}
       style={style}
     />
   )

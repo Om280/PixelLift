@@ -29,7 +29,7 @@ export const AboutDialog = forwardRef<HTMLDialogElement>(function AboutDialog(_,
           <p>
             Downloading a model is not the same as uploading your image. The first background removal fetches the BiRefNet-lite
             model (about 100–190 MB, depending on whether WebGPU or WebAssembly is used) from Hugging Face, plus the ONNX Runtime
-            WebAssembly runtime (from this site or the jsDelivr CDN). Both are cached by the browser. The ESRGAN-Slim upscaling weights (about 0.9 MB
+            WebAssembly runtime from the jsDelivr CDN. Both are cached by the browser. The ESRGAN-Slim upscaling weights (about 0.9 MB
             per scale) are served by this site. Offline use only works after these have been cached.
           </p>
         </section>
@@ -44,13 +44,13 @@ export const AboutDialog = forwardRef<HTMLDialogElement>(function AboutDialog(_,
           <h3 className="label mb-1.5">Credits</h3>
           <ul className="space-y-1">
             <li>
-              <a className="text-clay-400 hover:underline" href="https://github.com/opencoredev/bg0" target="_blank" rel="noreferrer">bg0</a> — Apache-2.0
+              <a className="text-accent-400 hover:underline" href="https://github.com/opencoredev/bg0" target="_blank" rel="noreferrer">bg0</a> — Apache-2.0
             </li>
             <li>
               BiRefNet-lite 512 ONNX (studioludens) — MIT, © 2024 ZhengPeng, © 2026 Studio Ludens V.O.F.
             </li>
             <li>
-              <a className="text-clay-400 hover:underline" href="https://github.com/thekevinscott/upscalerjs" target="_blank" rel="noreferrer">UpscalerJS</a> &amp; ESRGAN-Slim — MIT © Kevin Scott; trained with idealo/image-super-resolution (Apache-2.0)
+              <a className="text-accent-400 hover:underline" href="https://github.com/thekevinscott/upscalerjs" target="_blank" rel="noreferrer">UpscalerJS</a> &amp; ESRGAN-Slim — MIT © Kevin Scott; trained with idealo/image-super-resolution (Apache-2.0)
             </li>
             <li>Transformers.js, TensorFlow.js — Apache-2.0 · ONNX Runtime Web, React — MIT · Lucide — ISC</li>
           </ul>

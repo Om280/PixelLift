@@ -13,7 +13,7 @@ vi.mock('./engine', () => {
     BackgroundRemovalError,
     removeBackground: vi.fn(async (_blob: Blob, opts: { onProgress: (p: unknown) => void; quality: string }) => {
       opts.onProgress({ stage: 'processing', progress: 0.7, message: 'Removing background…' })
-      return { blob: new Blob(['png'], { type: 'image/png' }), width: 4, height: 3, provider: 'wasm', quality: opts.quality, durationMs: 12 }
+      return { blob: new Blob(['png'], { type: 'image/png' }), width: 4, height: 3, provider: 'wasm', threads: 4, quality: opts.quality, durationMs: 12 }
     }),
   }
 })

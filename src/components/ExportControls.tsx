@@ -46,7 +46,7 @@ export function ExportControls({ onExport, hasAlpha, label = 'Download', testId 
             step={0.01}
             value={quality}
             onChange={(e) => setQuality(Number(e.target.value))}
-            className="flex-1 accent-clay-500"
+            className="flex-1 accent-accent-500"
           />
           <span className="w-8 text-right font-mono text-[11px] text-ink-100">{Math.round(quality * 100)}</span>
         </label>

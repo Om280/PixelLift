@@ -5,6 +5,7 @@ import { BackgroundRemover } from './features/background-removal/BackgroundRemov
 import { ImageUpscaler, type Handoff } from './features/image-upscaling/ImageUpscaler'
 import { AboutDialog } from './components/AboutDialog'
 import { Cursor } from './components/Cursor'
+import { EraserTrail } from './components/EraserTrail'
 import { spring } from './components/motion'
 
 type Tool = 'remove' | 'upscale'
@@ -47,7 +48,7 @@ export default function App() {
             >
               {t.label}
               {tool === t.id && (
-                <motion.span layoutId="tab-indicator" transition={spring} className="absolute inset-x-2.5 -bottom-px h-[2px] bg-clay-500 sm:inset-x-3.5" />
+                <motion.span layoutId="tab-indicator" transition={spring} className="absolute inset-x-2.5 -bottom-px h-[2px] bg-accent-500 sm:inset-x-3.5" />
               )}
             </button>
           ))}
@@ -74,6 +75,7 @@ export default function App() {
       </main>
 
       <AboutDialog ref={about} />
+      <EraserTrail />
       <Cursor />
     </div>
     </MotionConfig>
@@ -102,7 +104,7 @@ function Mark() {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
       <rect x="1" y="1" width="16" height="16" rx="2" fill="none" stroke="#5b5a55" />
-      <rect x="5" y="5" width="8" height="8" fill="#c96f4f" />
+      <rect x="5" y="5" width="8" height="8" fill="#5e8fdc" />
       <path d="M13 5v8H5" fill="none" stroke="#e7e4dd" strokeWidth="1.2" />
     </svg>
   )

@@ -62,12 +62,12 @@ export function DropZone({ title, description, onFile, busy, error, testId }: Pr
             whileTap={{ scale: 0.99 }}
             transition={spring}
             className={`spotlight group relative mt-7 flex w-full flex-col items-center justify-center gap-3 overflow-hidden rounded-(--radius) border border-dashed px-6 py-12 transition-colors duration-200 ${
-              over ? 'border-clay-400 bg-clay-900/30' : 'border-ink-600 bg-ink-900/60 hover:border-ink-500'
+              over ? 'border-accent-400 bg-accent-900/30' : 'border-ink-600 bg-ink-900/60 hover:border-ink-500'
             }`}
             data-testid={testId}
           >
             <motion.span animate={{ y: over ? -3 : 0 }} transition={spring} className="relative">
-              <ImageUp size={22} strokeWidth={1.5} className={`transition-colors ${over ? 'text-clay-400' : 'text-ink-400 group-hover:text-ink-200'}`} />
+              <ImageUp size={22} strokeWidth={1.5} className={`transition-colors ${over ? 'text-accent-400' : 'text-ink-400 group-hover:text-ink-200'}`} />
             </motion.span>
             <span className="relative text-[13.5px] text-ink-100">
               {busy ? (
@@ -76,7 +76,7 @@ export function DropZone({ title, description, onFile, busy, error, testId }: Pr
                 'Release to open'
               ) : (
                 <>
-                  Drop an image, <span className="text-clay-400 underline-offset-2 group-hover:underline">browse</span>, or paste
+                  Drop an image, <span className="text-accent-400 underline-offset-2 group-hover:underline">browse</span>, or paste
                 </>
               )}
             </span>

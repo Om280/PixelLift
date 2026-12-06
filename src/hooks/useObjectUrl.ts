@@ -5,6 +5,7 @@ export function useObjectUrl(blob: Blob | null | undefined): string | undefined 
   const [url, setUrl] = useState<string>()
   useEffect(() => {
     if (!blob) {
+      // oxlint-disable-next-line react/set-state-in-effect -- object URLs are an external resource with a lifetime
       setUrl(undefined)
       return
     }

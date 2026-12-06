@@ -51,15 +51,24 @@ export function Cursor() {
       setMode('hidden')
       first = true
     }
+    // Zooming changes the canvas mode (compare ↔ pan) without a pointer move; re-check after render.
+    const wheel = (e: WheelEvent) =>
+      setTimeout(() => {
+        const t = document.elementFromPoint(e.clientX, e.clientY)
+        const zone = t?.closest<HTMLElement>('[data-cursor]')?.dataset.cursor as Mode | undefined
+        if (zone) setMode(zone)
+      }, 60)
     const press = () => setDown(true)
     const release = () => setDown(false)
     window.addEventListener('pointermove', move, { passive: true })
     window.addEventListener('pointerdown', press)
+    window.addEventListener('wheel', wheel, { passive: true })
     window.addEventListener('pointerup', release)
     document.documentElement.addEventListener('pointerleave', leave)
     return () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerdown', press)
+      window.removeEventListener('wheel', wheel)
       window.removeEventListener('pointerup', release)
       document.documentElement.removeEventListener('pointerleave', leave)
     }
@@ -79,8 +88,8 @@ export function Cursor() {
         height: size,
         opacity: mode === 'hidden' ? 0 : 1,
         scale: down ? 0.86 : 1,
-        backgroundColor: mode === 'hover' ? 'rgba(201,111,79,0.12)' : tool ? 'rgba(18,18,18,0.72)' : 'rgba(231,228,221,0)',
-        borderColor: mode === 'hover' ? 'rgba(217,135,106,0.85)' : tool ? 'rgba(231,228,221,0.55)' : 'rgba(231,228,221,0.35)',
+        backgroundColor: mode === 'hover' ? 'rgba(94,143,220,0.12)' : tool ? 'rgba(18,18,18,0.72)' : 'rgba(231,228,221,0)',
+        borderColor: mode === 'hover' ? 'rgba(141,178,238,0.85)' : tool ? 'rgba(231,228,221,0.55)' : 'rgba(231,228,221,0.35)',
       }}
       transition={{ type: 'spring', bounce: 0, visualDuration: 0.22 }}
       initial={false}

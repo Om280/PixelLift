@@ -1,7 +1,7 @@
 {
   "name": "pixellift",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "predev": "node scripts/copy-models.mjs",
@@ -40,5 +40,9 @@
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
+  },
+  "description": "Local-first background remover and AI image upscaler that runs entirely in the browser.",
+  "engines": {
+    "node": ">=20.19"
   }
 }

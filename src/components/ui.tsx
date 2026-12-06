@@ -49,7 +49,7 @@ export function Progress({ label, value, detail }: { label: string; value?: numb
         {pct === undefined ? (
           <div className="indeterminate h-full w-full" />
         ) : (
-          <motion.div className="h-full origin-left bg-clay-500" initial={{ scaleX: 0 }} animate={{ scaleX: pct / 100 }} transition={springFast} />
+          <motion.div className="h-full origin-left bg-accent-500" initial={{ scaleX: 0 }} animate={{ scaleX: pct / 100 }} transition={springFast} />
         )}
       </div>
       {detail && <p className="mt-2 text-[11.5px] text-ink-400">{detail}</p>}
@@ -90,7 +90,7 @@ export function ErrorNote({ children }: { children: ReactNode }) {
 
 export function Note({ children, warn }: { children: ReactNode; warn?: boolean }) {
   return (
-    <p className={`flex gap-2 text-[11.5px] leading-relaxed ${warn ? 'text-clay-400' : 'text-ink-400'}`}>
+    <p className={`flex gap-2 text-[11.5px] leading-relaxed ${warn ? 'text-accent-400' : 'text-ink-400'}`}>
       {warn && <AlertTriangle size={13} className="mt-0.5 shrink-0" />}
       <span>{children}</span>
     </p>

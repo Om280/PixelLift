@@ -1,12 +1,15 @@
 import { removeBackground, BackgroundRemovalError, type RemovalProgress } from './engine'
 
 export type { RemovalProgress }
+export { getProcessorInfo, getProcessorPref, setProcessorPref, type Processor, type ProcessorInfo } from './engine'
 
 export interface CutoutResult {
   blob: Blob
   width: number
   height: number
   provider: 'webgpu' | 'wasm'
+  /** CPU threads used (0 on GPU). */
+  threads: number
   durationMs: number
 }
 
@@ -41,5 +44,5 @@ export async function removeImageBackground(
   signal?: AbortSignal,
 ): Promise<CutoutResult> {
   const r = await removeBackground(source, { quality: 'quality', onProgress, signal })
-  return { blob: r.blob, width: r.width, height: r.height, provider: r.provider, durationMs: r.durationMs }
+  return { blob: r.blob, width: r.width, height: r.height, provider: r.provider, threads: r.threads, durationMs: r.durationMs }
 }

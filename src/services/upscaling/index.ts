@@ -1,9 +1,8 @@
 import { alphaAsGrey, bleedTransparentRgb, hasTransparency, mergeAlpha } from '../../utils/alpha'
 import { checkScale, type Scale } from '../../utils/upscale-limits'
 import { blobToImageData, imageDataToBlob, resizeImageData } from '../image-processing/canvas'
-import { upscaleRgb, getBackendName } from './engine'
-
-export { getBackendName }
+// TensorFlow.js (~1 MB) is only fetched when the upscaler is first used.
+const loadEngine = () => import('./engine')
 
 export type UpscalePhase = 'decoding' | 'loading' | 'upscaling' | 'compositing'
 
@@ -37,6 +36,7 @@ export async function upscaleImage(
     ? new ImageData(bleedTransparentRgb(data.data, data.width, data.height), data.width, data.height)
     : data
 
+  const { upscaleRgb } = await loadEngine()
   const out = await upscaleRgb(
     rgbInput,
     scale,

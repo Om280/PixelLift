@@ -87,6 +87,7 @@ export function CompareView({ before, after, width, height, beforeLabel = 'Befor
 
   // New image: reset the view instantly. New result: wipe it in from the right.
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- resets spring motion values, not derivable in render
     setView(1, 0, 0, true)
     pos.jump(50)
     // eslint-disable-next-line react-hooks/exhaustive-deps

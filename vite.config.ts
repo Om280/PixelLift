@@ -22,9 +22,20 @@ function mockEngines(): Plugin {
   }
 }
 
+// Cross-origin isolation lets ONNX Runtime use multi-threaded WebAssembly. `credentialless`
+// keeps cross-origin model/CDN fetches working. Mirrored in vercel.json for production.
+const isolation = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'credentialless',
+}
+
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), ...(mode === 'e2e' ? [mockEngines()] : [])],
+  server: { headers: isolation },
+  preview: { headers: isolation },
   optimizeDeps: { exclude: ['@huggingface/transformers'] },
+  // The lazy model chunks (transformers.js, TensorFlow.js) are large by nature and load on demand.
+  build: { chunkSizeWarningLimit: 1200 },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
