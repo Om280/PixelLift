@@ -1,0 +1,109 @@
+import { useCallback, useRef, useState } from 'react'
+import { Info, Lock } from 'lucide-react'
+import { MotionConfig, motion } from 'motion/react'
+import { BackgroundRemover } from './features/background-removal/BackgroundRemover'
+import { ImageUpscaler, type Handoff } from './features/image-upscaling/ImageUpscaler'
+import { AboutDialog } from './components/AboutDialog'
+import { Cursor } from './components/Cursor'
+import { spring } from './components/motion'
+
+type Tool = 'remove' | 'upscale'
+const TOOLS: { id: Tool; label: string }[] = [
+  { id: 'remove', label: 'Background Remover' },
+  { id: 'upscale', label: 'Image Upscaler' },
+]
+
+export default function App() {
+  const [tool, setTool] = useState<Tool>('remove')
+  const [handoff, setHandoff] = useState<Handoff | null>(null)
+  const about = useRef<HTMLDialogElement>(null)
+
+  const sendToUpscaler = useCallback((blob: Blob, name: string) => {
+    setHandoff({ id: Date.now(), blob, name })
+    setTool('upscale')
+  }, [])
+
+  return (
+    <MotionConfig reducedMotion="user" transition={spring}>
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex h-12 shrink-0 items-center gap-4 border-b border-ink-700 bg-ink-950 px-3 sm:px-4">
+        <div className="flex items-center gap-2">
+          <Mark />
+          <span className="font-display text-[17px] tracking-[-0.01em] text-ink-100">PixelLift</span>
+        </div>
+
+        <nav role="tablist" aria-label="Tools" className="flex h-full items-stretch">
+          {TOOLS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              id={`tab-${t.id}`}
+              aria-selected={tool === t.id}
+              aria-controls={`panel-${t.id}`}
+              onClick={() => setTool(t.id)}
+              className={`relative px-2.5 text-[12.5px] transition-colors sm:px-3.5 ${
+                tool === t.id ? 'text-ink-100' : 'text-ink-400 hover:text-ink-100'
+              }`}
+            >
+              {t.label}
+              {tool === t.id && (
+                <motion.span layoutId="tab-indicator" transition={spring} className="absolute inset-x-2.5 -bottom-px h-[2px] bg-clay-500 sm:inset-x-3.5" />
+              )}
+            </button>
+          ))}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-1">
+          <span className="hidden items-center gap-1.5 font-mono text-[10.5px] tracking-[0.06em] text-ink-400 uppercase md:flex">
+            <Lock size={11} /> On-device · no uploads
+          </span>
+          <button type="button" className="btn btn-ghost btn-icon" aria-label="About PixelLift" onClick={() => about.current?.showModal()}>
+            <Info size={15} />
+          </button>
+        </div>
+      </header>
+
+      {/* Both tools stay mounted so switching never discards work. */}
+      <main className="min-h-0 flex-1">
+        <Panel id="remove" active={tool === 'remove'}>
+          <BackgroundRemover active={tool === 'remove'} onSendToUpscaler={sendToUpscaler} />
+        </Panel>
+        <Panel id="upscale" active={tool === 'upscale'}>
+          <ImageUpscaler active={tool === 'upscale'} handoff={handoff} />
+        </Panel>
+      </main>
+
+      <AboutDialog ref={about} />
+      <Cursor />
+    </div>
+    </MotionConfig>
+  )
+}
+
+/** Tool panel: stays mounted (keeps work), springs in when it becomes active. */
+function Panel({ id, active, children }: { id: string; active: boolean; children: React.ReactNode }) {
+  return (
+    <motion.div
+      role="tabpanel"
+      id={`panel-${id}`}
+      aria-labelledby={`tab-${id}`}
+      hidden={!active}
+      className="h-full"
+      initial={false}
+      animate={active ? { opacity: 1, x: 0 } : { opacity: 0, x: id === 'remove' ? -12 : 12 }}
+      transition={{ type: 'spring', bounce: 0, visualDuration: 0.4 }}
+    >
+      {children}
+    </motion.div>
+  )
+}
+
+function Mark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+      <rect x="1" y="1" width="16" height="16" rx="2" fill="none" stroke="#5b5a55" />
+      <rect x="5" y="5" width="8" height="8" fill="#c96f4f" />
+      <path d="M13 5v8H5" fill="none" stroke="#e7e4dd" strokeWidth="1.2" />
+    </svg>
+  )
+}

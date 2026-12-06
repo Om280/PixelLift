@@ -1,0 +1,44 @@
+{
+  "name": "pixellift",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "predev": "node scripts/copy-models.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/copy-models.mjs",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "lint": "oxlint src e2e",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "node scripts/copy-models.mjs && playwright test",
+    "test:real": "node scripts/copy-models.mjs && playwright test -c playwright.real.config.ts"
+  },
+  "dependencies": {
+    "@bg0/browser": "^0.1.1",
+    "@tensorflow/tfjs": "~4.11.0",
+    "@upscalerjs/esrgan-slim": "^1.0.0",
+    "lucide-react": "^1.88.0",
+    "motion": "^15.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "upscaler": "^1.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^31.0.1",
+    "oxlint": "^1.94.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

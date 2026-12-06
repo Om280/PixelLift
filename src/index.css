@@ -1,0 +1,224 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ink-950: #121212;
+  --color-ink-900: #171717;
+  --color-ink-850: #1c1c1c;
+  --color-ink-800: #222221;
+  --color-ink-700: #2c2c2a;
+  --color-ink-600: #3a3a37;
+  --color-ink-500: #5b5a55;
+  --color-ink-400: #85837c;
+  --color-ink-300: #a9a69e;
+  --color-ink-100: #e7e4dd;
+  --color-clay-500: #c96f4f;
+  --color-clay-400: #d9876a;
+  --color-clay-900: #3a2219;
+  --color-ok: #8fb08a;
+  --color-danger: #e0796a;
+
+  --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Iowan Old Style', 'Charter', 'Sitka Heading', 'Georgia', serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', ui-monospace, Consolas, monospace;
+
+  --radius-sm: 3px;
+  --radius: 4px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-ink-900 text-ink-100 font-sans antialiased;
+    font-size: 13px;
+    line-height: 1.45;
+    font-feature-settings: 'tnum' 1, 'cv11' 1;
+  }
+  ::selection {
+    background: var(--color-clay-500);
+    color: #fff;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-clay-400);
+    outline-offset: 2px;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@layer components {
+  /* Eyebrow / section labels */
+  .label {
+    @apply text-ink-400 font-mono uppercase;
+    font-size: 10.5px;
+    letter-spacing: 0.09em;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-(--radius) border border-ink-600 bg-ink-800 px-3 h-8 text-[12.5px] text-ink-100 select-none;
+    /* Colour eases; the press responds on pointer-down and releases with a soft spring-like curve. */
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease,
+      box-shadow 200ms ease,
+      transform 320ms cubic-bezier(0.2, 0.9, 0.25, 1);
+  }
+  .btn:hover:not(:disabled) {
+    @apply border-ink-500 bg-ink-700;
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+    transition-duration: 60ms;
+  }
+  .btn-primary:hover:not(:disabled) {
+    box-shadow: 0 6px 20px -8px rgb(201 111 79 / 0.65);
+  }
+  .btn:disabled {
+    @apply opacity-40;
+  }
+  .btn-primary {
+    @apply border-clay-500 bg-clay-500 text-[#1a0f0a] font-medium;
+  }
+  .btn-primary:hover:not(:disabled) {
+    @apply border-clay-400 bg-clay-400;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-ink-300;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    @apply bg-ink-800 border-transparent text-ink-100;
+  }
+  .btn-icon {
+    @apply w-8 px-0;
+  }
+
+  .checker {
+    background-color: #2a2a28;
+    background-image:
+      linear-gradient(45deg, #353532 25%, transparent 25%), linear-gradient(-45deg, #353532 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #353532 75%), linear-gradient(-45deg, transparent 75%, #353532 75%);
+    background-size: 16px 16px;
+    background-position:
+      0 0,
+      0 8px,
+      8px -8px,
+      -8px 0;
+  }
+
+  .stage {
+    background-color: #141413;
+    background-image: radial-gradient(#ffffff0a 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
+  .seg {
+    @apply flex rounded-(--radius) border border-ink-600 p-0.5 bg-ink-850;
+  }
+  .seg > button {
+    @apply flex-1 h-7 rounded-[3px] px-2.5 text-[12px] text-ink-300 transition-colors;
+  }
+  .seg > button:hover:not(:disabled) {
+    @apply text-ink-100;
+  }
+  .seg > button[aria-pressed='true'],
+  .seg > button[aria-selected='true'] {
+    @apply bg-ink-600 text-ink-100;
+  }
+  .seg > button:disabled {
+    @apply opacity-35;
+  }
+}
+
+/* Drop-zone spotlight: a soft clay glow under the pointer (vars set from JS). */
+.spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgb(201 111 79 / 0.13), transparent 65%);
+  transition: opacity 300ms ease;
+}
+.spotlight:hover::before {
+  opacity: 1;
+}
+
+/* Dialog "materializes": scale, blur and opacity together, symmetric on exit. */
+dialog {
+  opacity: 0;
+  transform: scale(0.965) translateY(6px);
+  filter: blur(6px);
+  transition:
+    opacity 220ms ease,
+    transform 380ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    filter 260ms ease,
+    overlay 380ms allow-discrete,
+    display 380ms allow-discrete;
+}
+dialog[open] {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: scale(0.965) translateY(6px);
+    filter: blur(6px);
+  }
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0);
+  backdrop-filter: blur(0);
+  transition:
+    background 300ms ease,
+    backdrop-filter 300ms ease,
+    overlay 300ms allow-discrete,
+    display 300ms allow-discrete;
+}
+dialog[open]::backdrop {
+  background: rgb(0 0 0 / 0.55);
+  backdrop-filter: blur(4px);
+}
+@starting-style {
+  dialog[open]::backdrop {
+    background: rgb(0 0 0 / 0);
+    backdrop-filter: blur(0);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  dialog[open]::backdrop {
+    background: rgb(0 0 0 / 0.8);
+    backdrop-filter: none;
+  }
+}
+
+.indeterminate {
+  background: linear-gradient(90deg, transparent, var(--color-clay-500), transparent);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: slide 1.2s ease-in-out infinite;
+}
+@keyframes slide {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .indeterminate {
+    animation: none;
+    background: var(--color-clay-500);
+    opacity: 0.5;
+  }
+  * {
+    transition: none !important;
+  }
+}
