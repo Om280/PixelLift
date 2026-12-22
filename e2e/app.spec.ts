@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test'
 import { inspectDownload, panel, samplePixels, upload } from './helpers'
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/app')
+  // The studio is lazy-loaded; a cold dev server can take a while to compile it.
+  await expect(page.getByRole('tablist', { name: 'Tools' })).toBeVisible({ timeout: 30_000 })
 })
 
 test('loads with both tools and an upload state', async ({ page }) => {
@@ -26,6 +28,7 @@ test('background removal: progress, preview, downloads, reset and clear', async 
   await upload(page, 'remove', 'vase.jpg')
   const p = panel(page, 'remove')
   await expect(p.getByText('480 × 360').first()).toBeVisible()
+  await p.getByTestId('method-ai').click()
   await p.getByTestId('remove-bg').click()
   await expect(p.getByTestId('progress')).toBeVisible()
   await expect(p.getByTestId('after-image')).toBeVisible()
@@ -98,6 +101,7 @@ test('upscaling a transparent PNG keeps its alpha channel', async ({ page }) => 
 test('combined workflow: cutout goes to the upscaler with transparency, tool switch keeps work', async ({ page }) => {
   await upload(page, 'remove', 'vase.jpg')
   const rm = panel(page, 'remove')
+  await rm.getByTestId('method-ai').click()
   await rm.getByTestId('remove-bg').click()
   await rm.getByTestId('send-to-upscaler').click()
 
@@ -135,6 +139,7 @@ test('comparison slider is keyboard operable and zoom works', async ({ page }) =
 test('processor preference can be switched before the first run', async ({ page }) => {
   await upload(page, 'remove', 'vase.jpg')
   const p = panel(page, 'remove')
+  await p.getByTestId('method-ai').click()
   await expect(p.getByTestId('processor-auto')).toHaveAttribute('aria-pressed', 'true')
   await p.getByTestId('processor-cpu').click()
   await expect(p.getByTestId('processor-cpu')).toHaveAttribute('aria-pressed', 'true')
@@ -144,4 +149,57 @@ test('processor preference can be switched before the first run', async ({ page 
   // The model is now loaded; switching asks for a reload instead of silently doing nothing.
   await p.getByTestId('processor-gpu').click()
   await expect(p.getByText(/Reload the page to switch processor/)).toBeVisible()
+})
+
+test('instant removal on a plain backdrop needs no model, and can hand off to the AI', async ({ page }) => {
+  const modelRequests: string[] = []
+  page.on('request', (r) => /huggingface|\.onnx|transformers/.test(r.url()) && modelRequests.push(r.url()))
+  await upload(page, 'remove', 'product-white.png')
+  const p = panel(page, 'remove')
+  await expect(p.getByTestId('method-note')).toContainText('no download')
+  await p.getByTestId('remove-bg').click()
+  await expect(p.getByText('Instant (colour-based)')).toBeVisible()
+  const cut = await samplePixels(p.getByTestId('after-image'), [[4, 4], [240, 190], [470, 350]])
+  expect(cut.pixels[0][3]).toBe(0)
+  expect(cut.pixels[1][3]).toBe(255)
+  expect(cut.pixels[2][3]).toBe(0)
+  expect(modelRequests).toEqual([])
+
+  // Tolerance slider recomputes live.
+  await p.getByTestId('tolerance').fill('5')
+  await expect(p.getByText('Instant (colour-based)')).toBeVisible()
+
+  await p.getByTestId('use-ai').click()
+  await expect(p.getByText('CPU · 1 thread')).toBeVisible()
+})
+
+test('busy backgrounds go to the AI automatically', async ({ page }) => {
+  await upload(page, 'remove', 'busy.png')
+  const p = panel(page, 'remove')
+  await expect(p.getByTestId('method-note')).toContainText('AI model will be used')
+  await p.getByTestId('remove-bg').click()
+  await expect(p.getByText('CPU · 1 thread')).toBeVisible()
+})
+
+test('touch-up brush erases part of the cutout and Apply updates the result', async ({ page }) => {
+  await upload(page, 'remove', 'product-white.png')
+  const p = panel(page, 'remove')
+  await p.getByTestId('remove-bg').click()
+  await expect(p.getByText('Instant (colour-based)')).toBeVisible()
+  await p.getByTestId('touch-up').click()
+  const stage = p.getByTestId('touch-up-stage')
+  await expect(stage).toBeVisible()
+  await p.getByTestId('touch-up-tool-erase').click()
+  const box = (await stage.boundingBox())!
+  const cx = box.x + box.width / 2
+  const cy = box.y + box.height / 2
+  await page.mouse.move(cx - 20, cy)
+  await page.mouse.down()
+  await page.mouse.move(cx + 20, cy, { steps: 8 })
+  await page.mouse.up()
+  await p.getByTestId('touch-up-apply').click()
+  await expect(p.getByText('Touched up')).toBeVisible()
+  const cut = await samplePixels(p.getByTestId('after-image'), [[240, 180], [4, 4]])
+  expect(cut.pixels[0][3]).toBeLessThan(40) // erased
+  expect(cut.pixels[1][3]).toBe(0)
 })

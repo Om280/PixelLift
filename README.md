@@ -3,6 +3,8 @@
 A local-first image studio for **background removal** and **AI upscaling** that runs entirely in your
 browser. Images are never uploaded. There are no accounts, no API keys and no server-side inference.
 
+The site has two routes: a landing page at `/` (it loads no editor or ML code) and the studio at `/app`.
+
 ![Background remover](docs/screenshot-remove.png)
 ![Upscaler with a transparent cutout](docs/screenshot-upscale.png)
 
@@ -10,11 +12,17 @@ browser. Images are never uploaded. There are no accounts, no API keys and no se
 
 **Background Remover**
 - Drag and drop, file picker or paste (PNG, JPEG, WebP, up to 40 MB / 40 MP).
+- **Auto / Instant / AI method.** As soon as an image is dropped, its border is analysed in milliseconds. Plain
+  backdrops (solid colours, studio sweeps, green screens) are removed **instantly by colour, with no model
+  download**; anything else goes to the AI. If an instant result looks unreliable, Auto falls back to the AI and
+  says so. Instant results have live Tolerance and Edge-softness sliders and a "Use the AI instead" button.
+- **Touch up** any result: erase/restore brush (size, hardness, pen pressure), magic wand erase/restore,
+  zoom and pan, "show removed areas" tint, undo/redo. Keyboard: E/R brush, W wand, `[` `]` size, Ctrl+Z.
 - BiRefNet segmentation via [`@bg0/browser`](https://github.com/opencoredev/bg0) on the **GPU (WebGPU)** or **CPU (multi-threaded WebAssembly)**. A Processor control offers Auto / GPU / CPU, and each result reports what it actually ran on.
 - Real download progress for the model. Inference is shown as an indeterminate state because the library reports no per-step progress.
 - Before/after comparison slider, zoom (wheel, buttons, Fit, 1:1) and pan, on a transparency checkerboard.
 - Backdrop preview: transparent, white, black, neutral greys, a custom colour or an uploaded image.
-- Exports the transparent PNG exactly as the library produced it (no re-encode), plus an optional composite in PNG, JPEG or WebP.
+- Exports the transparent PNG (an untouched AI result is saved exactly as the library produced it), plus an optional composite in PNG, JPEG or WebP.
 - **Upscale this cutout →** hands the transparent PNG straight to the upscaler.
 
 **Image Upscaler**
@@ -56,6 +64,18 @@ src/
 ```
 
 ## How background removal works
+
+### Instant (colour-based) method
+
+`src/services/instant-removal` is a small, dependency-free library over `ImageData` (no DOM, worker-safe):
+it fits a smooth colour field (per CIELAB channel) to the image border, flood-fills from the frame edge
+everything within the tolerance of that field, removes tightly matching enclosed pockets, feathers the edge,
+and unmixes the backdrop colour out of semi-transparent edge pixels so there is no halo. It reports whether
+the result is trustworthy (removed fraction, frame-edge match, and how much of the cut line follows a real
+edge), and the UI prefers the AI whenever it is not. It does not remove cast shadows and cannot separate a
+subject from a backdrop of the same colour; that is what the AI path is for.
+
+### AI method
 
 `@bg0/browser` decodes the image, runs BiRefNet-lite (512×512 input) through ONNX Runtime Web, and
 upsamples the predicted mask back to the original resolution as the PNG alpha channel. It tries

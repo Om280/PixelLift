@@ -5,12 +5,20 @@ import { panel, samplePixels, upload } from './helpers'
 
 test('real models: remove background, then AI-upscale the cutout 2× with alpha intact', async ({ page }) => {
   page.on('console', (m) => m.type() === 'error' && console.log('[browser]', m.text()))
-  await page.goto('/')
+  await page.goto('/app')
   await upload(page, 'remove', 'vase.jpg')
   const rm = panel(page, 'remove')
+  await rm.getByTestId('method-ai').click()
+  await rm.getByTestId('processor-cpu').click()
   await rm.getByTestId('remove-bg').click()
   await expect(rm.getByTestId('after-image')).toBeVisible({ timeout: 12 * 60_000 })
-  console.log('bg removal:', await rm.locator('dl').nth(1).innerText())
+  console.log('bg removal (first run, includes model download):', await rm.locator('dl').nth(1).innerText())
+  // Second run: model already loaded, so the time shown is inference only (what the screenshot documents).
+  await rm.getByTestId('remove-bg').click()
+  await expect(rm.getByTestId('progress')).toBeVisible()
+  await expect(rm.getByTestId('progress')).toBeHidden({ timeout: 5 * 60_000 })
+  await expect(rm.getByTestId('after-image')).toBeVisible()
+  console.log('bg removal (warm):', await rm.locator('dl').nth(1).innerText())
 
   const cut = await samplePixels(rm.getByTestId('after-image'), [[4, 4], [240, 200], [470, 350]])
   expect(cut).toMatchObject({ width: 480, height: 360, type: 'image/png' })

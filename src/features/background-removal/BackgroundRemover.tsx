@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, ImagePlus, RotateCcw, Sparkles, X } from 'lucide-react'
+import { ArrowRight, Brush, ImagePlus, RotateCcw, Sparkles, X, Zap } from 'lucide-react'
 import { CompareView } from '../../components/CompareView'
 import { DropZone } from '../../components/DropZone'
 import { ExportControls } from '../../components/ExportControls'
@@ -13,10 +13,13 @@ import {
   describeRemovalError,
   isCancelled,
   removeImageBackground,
-  type CutoutResult,
   type RemovalProgress,
 } from '../../services/background-removal'
+import { DEFAULT_FEATHER, DEFAULT_TOLERANCE } from '../../services/instant-removal'
+import type { AlphaMask, BackgroundAnalysis } from '../../services/instant-removal/types'
+import { TouchUpEditor } from '../touch-up/TouchUpEditor'
 import { ProcessorPicker } from './ProcessorPicker'
+import { analyze, applyEditedAlpha, cutoutAlpha, runInstant, sourcePixels, type Cutout, type Method } from './cutout'
 import { downloadBlob, exportImage, type Backdrop } from '../../services/image-processing/canvas'
 import { ACCEPT_ATTR, formatBytes, formatDims, makeFilename, validateFile, ImageInputError } from '../../utils/files'
 
@@ -31,6 +34,12 @@ const SWATCHES = [
 
 type Status = { kind: 'idle' } | { kind: 'running'; progress?: RemovalProgress } | { kind: 'error'; message: string }
 
+const METHODS: { id: Method; label: string }[] = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'instant', label: 'Instant' },
+  { id: 'ai', label: 'AI' },
+]
+
 interface Props {
   active: boolean
   onSendToUpscaler: (blob: Blob, name: string) => void
@@ -38,7 +47,11 @@ interface Props {
 
 export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
   const src = useImageSource()
-  const [result, setResult] = useState<CutoutResult | null>(null)
+  const [result, setResult] = useState<Cutout | null>(null)
+  const [method, setMethod] = useState<Method>('auto')
+  const [analysis, setAnalysis] = useState<BackgroundAnalysis | null>(null)
+  const [fallbackNote, setFallbackNote] = useState<string | null>(null)
+  const [editing, setEditing] = useState<{ source: ImageData; alpha: AlphaMask } | null>(null)
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const [backdrop, setBackdrop] = useState<Backdrop>({ kind: 'none' })
   const [bgError, setBgError] = useState<string | null>(null)
@@ -57,6 +70,8 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
       if (running) return
       abortRef.current?.abort()
       setResult(null)
+      setEditing(null)
+      setFallbackNote(null)
       setStatus({ kind: 'idle' })
       await src.load(file, file.name)
     },
@@ -66,23 +81,73 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
-  const run = async () => {
-    if (!src.source) return
+  // Inspect the backdrop as soon as an image arrives (milliseconds, no download) to pick a method.
+  const sourceBlob = src.source?.blob
+  useEffect(() => {
+    if (!sourceBlob) return
+    let live = true
+    // oxlint-disable-next-line react/set-state-in-effect -- reset before the async analysis of a new image
+    setAnalysis(null)
+    analyze(sourceBlob).then((a) => live && setAnalysis(a)).catch(() => live && setAnalysis(null))
+    return () => {
+      live = false
+    }
+  }, [sourceBlob])
+
+  const useInstant = method === 'instant' || (method === 'auto' && !!analysis?.simple)
+
+  const runAi = async (blob: Blob) => {
     const ac = new AbortController()
     abortRef.current = ac
     setStatus({ kind: 'running' })
     try {
-      const r = await removeImageBackground(src.source.blob, (p) => setStatus({ kind: 'running', progress: p }), ac.signal)
-      setResult(r)
+      const r = await removeImageBackground(blob, (p) => setStatus({ kind: 'running', progress: p }), ac.signal)
+      setResult({ ...r, method: 'ai' })
       setStatus({ kind: 'idle' })
     } catch (e) {
       setStatus(isCancelled(e) ? { kind: 'idle' } : { kind: 'error', message: describeRemovalError(e) })
     }
   }
 
+  const run = async (force?: Method) => {
+    if (!src.source) return
+    const blob = src.source.blob
+    setFallbackNote(null)
+    if ((force ?? (useInstant ? 'instant' : 'ai')) === 'ai') return runAi(blob)
+    setStatus({ kind: 'running' })
+    try {
+      const a = analysis ?? (await analyze(blob))
+      const r = await runInstant(blob, a.bgColor, DEFAULT_TOLERANCE, DEFAULT_FEATHER)
+      if (!r.trustworthy && method === 'auto') {
+        setFallbackNote('The instant result looked unreliable for this image, so the AI model was used instead.')
+        return runAi(blob)
+      }
+      setResult(r)
+      setStatus({ kind: 'idle' })
+    } catch (e) {
+      setStatus({ kind: 'error', message: e instanceof Error ? e.message : 'Instant removal failed.' })
+    }
+  }
+
+  // Live re-run when the instant sliders move (cheap enough to follow the slider).
+  const tuneSeq = useRef(0)
+  const tune = async (tolerance: number, feather: number) => {
+    if (!src.source || result?.method !== 'instant') return
+    const seq = ++tuneSeq.current
+    const r = await runInstant(src.source.blob, result.bgColor, tolerance, feather)
+    if (seq === tuneSeq.current) setResult(r) // drop stale results from earlier slider positions
+  }
+
+  const openTouchUp = async () => {
+    if (!src.source || !result) return
+    const [source, alpha] = await Promise.all([sourcePixels(src.source.blob), cutoutAlpha(result)])
+    setEditing({ source, alpha })
+  }
+
   const clearAll = () => {
     abortRef.current?.abort()
     setResult(null)
+    setEditing(null)
     setStatus({ kind: 'idle' })
     setBackdrop({ kind: 'none' })
     src.clear()
@@ -92,7 +157,7 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
     return (
       <DropZone
         title="Lift the subject. Leave the background."
-        description="BiRefNet segmentation finds the subject and returns a clean transparent PNG at full resolution."
+        description="Simple backdrops are removed instantly. Anything else goes to BiRefNet, an AI model that runs on this device."
         onFile={openFile}
         busy={src.loading}
         error={src.error}
@@ -112,6 +177,17 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
   return (
     <div className="grid h-full min-h-0 grid-rows-[minmax(360px,62vh)_auto] lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-1">
       <div className="min-h-0 border-ink-700 lg:border-r">
+        {editing && result ? (
+          <TouchUpEditor
+            source={editing.source}
+            alpha={editing.alpha}
+            onCancel={() => setEditing(null)}
+            onApply={async (alpha) => {
+              setEditing(null)
+              setResult(await applyEditedAlpha(result, s.blob, alpha))
+            }}
+          />
+        ) : (
         <CompareView
           before={sourceUrl}
           after={resultUrl}
@@ -122,6 +198,7 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
           afterBackdrop={backdropStyle}
           footer={formatDims(s.width, s.height)}
         />
+        )}
       </div>
 
       <motion.aside className="min-h-0 overflow-y-auto bg-ink-900" aria-label="Background remover controls" variants={stagger} initial="hidden" animate="show">
@@ -159,7 +236,31 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
         </Section>
 
         <Section title="Remove background">
-          <ProcessorPicker disabled={running} result={result} />
+          <div className="mb-4">
+            <div className="seg" role="group" aria-label="Removal method">
+              {METHODS.map((m) => (
+                <button key={m.id} type="button" aria-pressed={method === m.id} disabled={running} onClick={() => setMethod(m.id)} data-testid={`method-${m.id}`}>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <div className="mt-2" data-testid="method-note">
+              <Note warn={method === 'instant' && analysis !== null && !analysis.simple}>
+                {method === 'ai'
+                  ? 'BiRefNet AI model, on this device. Best for people, hair and busy scenes.'
+                  : !analysis
+                    ? 'Checking the backdrop…'
+                    : method === 'instant'
+                      ? analysis.simple
+                        ? `${analysis.reason}. Removed by colour, instantly, with no download.`
+                        : `${analysis.reason}. Instant removal works best on plain backdrops; the AI will likely do better.`
+                      : analysis.simple
+                        ? `${analysis.reason}: instant removal, no download needed.`
+                        : `${analysis.reason}: the AI model will be used.`}
+              </Note>
+            </div>
+          </div>
+          {!useInstant && <ProcessorPicker disabled={running} result={result?.method === 'ai' ? result : null} />}
           <Swap k={running ? 'running' : 'idle'}>
           {running ? (
             <div className="space-y-3">
@@ -170,26 +271,51 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
             </div>
           ) : (
             <div className="space-y-3">
-              <button type="button" className="btn btn-primary w-full" onClick={run} data-testid="remove-bg">
-                <Sparkles size={14} /> {result ? 'Run again' : 'Remove background'}
+              <button type="button" className="btn btn-primary w-full" onClick={() => run()} disabled={!!editing} data-testid="remove-bg">
+                {useInstant ? <Zap size={14} /> : <Sparkles size={14} />} {result ? 'Run again' : 'Remove background'}
               </button>
               {status.kind === 'error' && <ErrorNote>{status.message}</ErrorNote>}
+              {fallbackNote && <Note>{fallbackNote}</Note>}
               {result ? (
                 <Meta
                   rows={[
                     ['Output', `${formatDims(result.width, result.height)} PNG`],
                     ['Size', formatBytes(result.blob.size)],
-                    ['Ran on', result.provider === 'webgpu' ? 'GPU (WebGPU)' : `CPU · ${result.threads > 1 ? `${result.threads} threads` : '1 thread'}`],
-                    ['Time', `${(result.durationMs / 1000).toFixed(1)} s`],
+                    [
+                      'Ran on',
+                      result.method === 'instant'
+                        ? 'Instant (colour-based)'
+                        : result.provider === 'webgpu'
+                          ? 'GPU (WebGPU)'
+                          : `CPU · ${result.threads > 1 ? `${result.threads} threads` : '1 thread'}`,
+                    ],
+                    ['Time', result.durationMs < 1000 ? `${Math.max(1, Math.round(result.durationMs))} ms` : `${(result.durationMs / 1000).toFixed(1)} s`],
+                    ...(result.edited ? ([['Touched up', 'Yes']] as [string, string][]) : []),
                   ]}
                 />
               ) : (
-                <Note>First run downloads the BiRefNet model (up to ~190 MB) from Hugging Face; it is cached for next time. Your image is not sent anywhere.</Note>
+                !useInstant && (
+                  <Note>First AI run downloads the BiRefNet model (up to ~190 MB) from Hugging Face; it is cached for next time. Your image is not sent anywhere.</Note>
+                )
+              )}
+              {result?.method === 'instant' && (
+                <InstantTuning key={result.edited ? 'edited' : 'live'} result={result} onChange={tune} onUseAi={() => run('ai')} disabled={!!editing} />
               )}
             </div>
           )}
           </Swap>
         </Section>
+
+        {result && (
+          <Section title="Touch up">
+            <button type="button" className="btn w-full" onClick={openTouchUp} disabled={!!editing || running} data-testid="touch-up">
+              <Brush size={14} /> {editing ? 'Editing…' : 'Erase or restore areas'}
+            </button>
+            <div className="mt-2">
+              <Note>Brush and magic wand to fix stray background or restore parts of the subject. Undo with Ctrl+Z.</Note>
+            </div>
+          </Section>
+        )}
 
         {result && (
           <>
@@ -296,7 +422,7 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
             </Section>
 
             <div className="px-4 py-3">
-              <button type="button" className="btn btn-ghost h-7 px-2 text-[12px]" onClick={() => { setResult(null); setBackdrop({ kind: 'none' }) }} data-testid="reset">
+              <button type="button" className="btn btn-ghost h-7 px-2 text-[12px]" onClick={() => { setResult(null); setEditing(null); setBackdrop({ kind: 'none' }) }} data-testid="reset">
                 <RotateCcw size={13} /> Reset to original
               </button>
             </div>
@@ -304,6 +430,60 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
         )}
       </motion.aside>
     </div>
+  )
+}
+
+function InstantTuning({
+  result,
+  onChange,
+  onUseAi,
+  disabled,
+}: {
+  result: Extract<Cutout, { method: 'instant' }>
+  onChange: (tolerance: number, feather: number) => void
+  onUseAi: () => void
+  disabled: boolean
+}) {
+  const [tol, setTol] = useState(result.tolerance)
+  const [fea, setFea] = useState(result.feather)
+  const timer = useRef<number>(undefined)
+  const update = (t: number, f: number) => {
+    setTol(t)
+    setFea(f)
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => onChange(t, f), 60)
+  }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return (
+    <div className="space-y-2.5 pt-1">
+      {!result.trustworthy && <Note warn>This result may have removed part of the subject. Try a lower tolerance, or use the AI.</Note>}
+      {result.edited && <Note>Moving a slider recomputes the cutout and replaces your touch-up edits.</Note>}
+      <Slider label="Tolerance" value={tol} min={0} max={100} step={1} disabled={disabled} onChange={(v) => update(v, fea)} testId="tolerance" />
+      <Slider label="Edge softness" value={fea} min={0} max={8} step={0.5} disabled={disabled} onChange={(v) => update(tol, v)} testId="feather" />
+      <button type="button" className="btn w-full" onClick={onUseAi} disabled={disabled} data-testid="use-ai">
+        <Sparkles size={14} /> Not right? Use the AI instead
+      </button>
+    </div>
+  )
+}
+
+function Slider(p: { label: string; value: number; min: number; max: number; step: number; disabled?: boolean; onChange: (v: number) => void; testId: string }) {
+  return (
+    <label className="flex items-center gap-3 text-[12px] text-ink-300">
+      <span className="w-24 shrink-0">{p.label}</span>
+      <input
+        type="range"
+        min={p.min}
+        max={p.max}
+        step={p.step}
+        value={p.value}
+        disabled={p.disabled}
+        onChange={(e) => p.onChange(Number(e.target.value))}
+        className="flex-1 accent-accent-500"
+        data-testid={p.testId}
+      />
+      <span className="w-8 text-right font-mono text-[11px] text-ink-100">{p.value}</span>
+    </label>
   )
 }
 

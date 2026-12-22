@@ -15,7 +15,7 @@ const TOOLS: { id: Tool; label: string }[] = [
 ]
 
 export default function App() {
-  const [tool, setTool] = useState<Tool>('remove')
+  const [tool, setTool] = useState<Tool>(() => (new URLSearchParams(location.search).get('tool') === 'upscale' ? 'upscale' : 'remove'))
   const [handoff, setHandoff] = useState<Handoff | null>(null)
   const about = useRef<HTMLDialogElement>(null)
 
@@ -28,10 +28,10 @@ export default function App() {
     <MotionConfig reducedMotion="user" transition={spring}>
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex h-12 shrink-0 items-center gap-4 border-b border-ink-700 bg-ink-950 px-3 sm:px-4">
-        <div className="flex items-center gap-2">
+        <a href="/" className="flex items-center gap-2" aria-label="PixelLift home">
           <Mark />
           <span className="font-display text-[17px] tracking-[-0.01em] text-ink-100">PixelLift</span>
-        </div>
+        </a>
 
         <nav role="tablist" aria-label="Tools" className="flex h-full items-stretch">
           {TOOLS.map((t) => (

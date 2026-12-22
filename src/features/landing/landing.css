@@ -1,0 +1,489 @@
+/* Landing page only. Imported by Landing.tsx, so it ships in the landing chunk. */
+
+.lp {
+  font-size: 16px;
+  line-height: 1.55;
+  background: var(--color-ink-950);
+  color: var(--color-ink-100);
+  /* clip (not hidden) keeps the window as the scroller, so sticky and useScroll keep working */
+  overflow-x: clip;
+  font-feature-settings: 'cv11' 1;
+}
+
+.lp-wrap {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: clamp(20px, 5vw, 48px);
+}
+
+.lp-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.028em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+.lp-h2 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(34px, 5vw, 64px);
+  letter-spacing: -0.024em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+.lp-lede {
+  color: var(--color-ink-300);
+  font-size: clamp(17px, 1.5vw, 20px);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.lp-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-accent-400);
+}
+
+/* Accent gradient text: a slow light sweep across the second line of the headline. */
+.lp-shine {
+  background: linear-gradient(100deg, #8db2ee 0%, #cfe0ff 22%, #5e8fdc 45%, #8db2ee 70%, #e7e4dd 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  /* one sweep on load; background-position repaints, so it must not loop */
+  animation: lp-shine 2.6s cubic-bezier(0.2, 0.9, 0.25, 1) 0.5s 1 both;
+}
+@keyframes lp-shine {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+/* Buttons: bigger siblings of the app's .btn, same press language. */
+.lp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 48px;
+  padding-inline: 22px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 260ms ease,
+    transform 360ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.lp-btn:hover {
+  transform: translateY(-1px);
+}
+.lp-btn:active {
+  transform: scale(0.97);
+  transition-duration: 60ms;
+}
+.lp-btn-primary {
+  background: var(--color-accent-500);
+  color: #07101e;
+  box-shadow:
+    0 0 0 1px rgb(141 178 238 / 0.5) inset,
+    0 10px 30px -10px rgb(94 143 220 / 0.7);
+}
+.lp-btn-primary:hover {
+  background: var(--color-accent-400);
+  box-shadow:
+    0 0 0 1px rgb(207 224 255 / 0.6) inset,
+    0 16px 40px -12px rgb(94 143 220 / 0.9);
+}
+.lp-btn-quiet {
+  background: rgb(255 255 255 / 0.04);
+  color: var(--color-ink-100);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12) inset;
+}
+.lp-btn-quiet:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+.lp-btn-sm {
+  height: 36px;
+  padding-inline: 16px;
+  font-size: 14px;
+}
+.lp-btn svg {
+  transition: transform 300ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.lp-btn:hover svg.lp-arrow {
+  transform: translateX(3px);
+}
+
+.lp a:focus-visible,
+.lp button:focus-visible,
+.lp summary:focus-visible,
+.lp [role='slider']:focus-visible {
+  outline: 2px solid var(--color-accent-400);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+/* Translucent header: content scrolls underneath. */
+.lp-nav {
+  background: rgb(18 18 18 / 0.55);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  transition:
+    background-color 300ms ease,
+    box-shadow 300ms ease;
+}
+.lp-nav[data-scrolled='true'] {
+  background: rgb(18 18 18 / 0.72);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.06);
+}
+.lp-navlink {
+  color: var(--color-ink-300);
+  font-size: 14px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.lp-navlink:hover {
+  color: var(--color-ink-100);
+  background: rgb(255 255 255 / 0.05);
+}
+
+/* Hero ground: two slow-drifting accent glows and a fading pixel grid. */
+.lp-aurora {
+  position: absolute;
+  inset: -20% -10% auto;
+  height: 120%;
+  pointer-events: none;
+}
+.lp-aurora::before,
+.lp-aurora::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  will-change: transform;
+}
+.lp-aurora::before {
+  width: 60vw;
+  height: 46vw;
+  left: 18%;
+  top: 22%;
+  background: radial-gradient(closest-side, rgb(94 143 220 / 0.42), transparent);
+  animation: lp-drift-a 18s ease-in-out infinite alternate;
+}
+.lp-aurora::after {
+  width: 42vw;
+  height: 34vw;
+  right: 6%;
+  top: 38%;
+  background: radial-gradient(closest-side, rgb(64 170 230 / 0.22), transparent);
+  animation: lp-drift-b 22s ease-in-out infinite alternate;
+}
+@keyframes lp-drift-a {
+  to {
+    transform: translate3d(-8vw, 4vw, 0) scale(1.12);
+  }
+}
+@keyframes lp-drift-b {
+  to {
+    transform: translate3d(6vw, -5vw, 0) scale(0.9);
+  }
+}
+.lp-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  background-position: center top;
+  mask-image: radial-gradient(ellipse 70% 55% at 50% 30%, #000 30%, transparent 75%);
+}
+
+.lp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--color-ink-100);
+  background: rgb(94 143 220 / 0.1);
+  box-shadow: 0 0 0 1px rgb(141 178 238 / 0.28) inset;
+}
+.lp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-ok);
+  box-shadow: 0 0 0 4px rgb(143 176 138 / 0.18);
+}
+
+/* Window frame shared by the hero visual, the product shot and the story media. */
+.lp-window {
+  position: relative;
+  border-radius: 18px;
+  background: #101010;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.09),
+    0 1px 0 rgb(255 255 255 / 0.08) inset,
+    0 40px 120px -30px rgb(0 0 0 / 0.9),
+    0 30px 80px -40px rgb(94 143 220 / 0.45);
+  overflow: hidden;
+}
+.lp-window-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding-inline: 14px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+  background: rgb(255 255 255 / 0.02);
+}
+.lp-window-bar i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #3a3a37;
+}
+
+.lp-checker {
+  background-color: #262624;
+  background-image:
+    linear-gradient(45deg, #323230 25%, transparent 25%), linear-gradient(-45deg, #323230 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #323230 75%), linear-gradient(-45deg, transparent 75%, #323230 75%);
+  background-size: 22px 22px;
+  background-position:
+    0 0,
+    0 11px,
+    11px -11px,
+    -11px 0;
+}
+
+/* The scanning beam on the comparison edge. */
+.lp-beam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: linear-gradient(to bottom, transparent, #cfe0ff 15%, #8db2ee 50%, #cfe0ff 85%, transparent);
+  box-shadow:
+    0 0 18px 2px rgb(141 178 238 / 0.8),
+    0 0 60px 10px rgb(94 143 220 / 0.35);
+  pointer-events: none;
+}
+.lp-handle {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #07101e;
+  background: rgb(207 224 255 / 0.92);
+  box-shadow:
+    0 0 0 6px rgb(94 143 220 / 0.25),
+    0 8px 24px rgb(0 0 0 / 0.5);
+  cursor: ew-resize;
+  touch-action: none;
+  transition: transform 260ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.lp-handle:hover {
+  transform: scale(1.06);
+}
+.lp-handle:active {
+  transform: scale(0.94);
+}
+
+.lp-card {
+  position: relative;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.012));
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.07) inset,
+    0 1px 0 rgb(255 255 255 / 0.05) inset;
+  transition:
+    transform 400ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    box-shadow 300ms ease;
+  overflow: hidden;
+}
+.lp-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 1px rgb(141 178 238 / 0.22) inset,
+    0 20px 50px -30px rgb(94 143 220 / 0.6);
+}
+.lp-card-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), rgb(94 143 220 / 0.14), transparent 65%);
+  transition: opacity 300ms ease;
+}
+.lp-card:hover .lp-card-glow {
+  opacity: 1;
+}
+.lp-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--color-accent-400);
+  background: rgb(94 143 220 / 0.1);
+  box-shadow: 0 0 0 1px rgb(141 178 238 / 0.2) inset;
+}
+
+.lp-stat {
+  font-family: var(--font-display);
+  font-size: clamp(48px, 5vw, 72px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-seg {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.04);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.09) inset;
+}
+.lp-seg button {
+  height: 40px;
+  padding-inline: 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  color: var(--color-ink-300);
+  transition:
+    color 160ms ease,
+    background-color 240ms ease,
+    transform 300ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.lp-seg button:hover {
+  color: var(--color-ink-100);
+}
+.lp-seg button:active {
+  transform: scale(0.97);
+}
+.lp-seg button[aria-pressed='true'] {
+  color: #07101e;
+  background: var(--color-ink-100);
+}
+
+/* FAQ */
+.lp-faq details {
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+.lp-faq summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 0;
+  font-size: clamp(17px, 1.6vw, 20px);
+  color: var(--color-ink-100);
+  border-radius: 8px;
+}
+.lp-faq summary::-webkit-details-marker {
+  display: none;
+}
+.lp-faq summary svg {
+  flex: none;
+  color: var(--color-ink-400);
+  transition: transform 360ms cubic-bezier(0.2, 0.9, 0.25, 1), color 160ms ease;
+}
+.lp-faq summary:hover svg {
+  color: var(--color-accent-400);
+}
+.lp-faq details[open] summary svg {
+  transform: rotate(45deg);
+}
+.lp-faq details > div {
+  padding: 0 0 24px;
+  max-width: 68ch;
+  color: var(--color-ink-300);
+}
+.lp-faq details[open] > div {
+  animation: lp-faq-in 420ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+@keyframes lp-faq-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.lp-link {
+  color: var(--color-ink-300);
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+  transition:
+    background-size 300ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    color 160ms ease;
+}
+.lp-link:hover {
+  color: var(--color-ink-100);
+  background-size: 100% 1px;
+}
+
+/* Story: the active step's progress rail. */
+.lp-rail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgb(255 255 255 / 0.08);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.lp-rail > span {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, #8db2ee, #5e8fdc);
+  transform-origin: top;
+}
+
+.lp-pixelated {
+  image-rendering: pixelated;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-shine,
+  .lp-aurora::before,
+  .lp-aurora::after,
+  .lp-faq details[open] > div {
+    animation: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .lp-nav,
+  .lp-nav[data-scrolled='true'] {
+    background: var(--color-ink-950);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .lp-lede {
+    color: var(--color-ink-100);
+  }
+  .lp-card {
+    box-shadow: 0 0 0 1px var(--color-ink-400) inset;
+  }
+}
