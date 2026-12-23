@@ -1,4 +1,4 @@
-import { createCompositor, opaqueBounds } from '../../services/compositing'
+import { createCompositor, opaqueBounds, toneOf } from '../../services/compositing'
 import { canvasToBlob, decodeBitmap, type ExportFormat } from '../../services/image-processing/canvas'
 import { MAX_INPUT_PIXELS, MAX_INPUT_SIDE, formatDims, validateDimensions, validateFile } from '../../utils/files'
 import { toAssets, type Asset, type Doc } from './scene'
@@ -42,6 +42,7 @@ export async function loadAsset(blob: Blob, name: string, trusted = false): Prom
       hasAlpha: clear > pw * ph * 0.001,
       bounds: b ? { x: b.x / pw, y: b.y / ph, width: b.width / pw, height: b.height / ph } : { x: 0, y: 0, width: 1, height: 1 },
       thumb: thumb.canvas.toDataURL(),
+      tone: toneOf(data),
     }
   } catch (e) {
     bitmap.close()

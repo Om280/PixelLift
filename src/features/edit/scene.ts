@@ -1,5 +1,5 @@
 import { defaultScene } from '../../services/compositing'
-import type { Scene, SceneAssets } from '../../services/compositing/types'
+import type { DepthMap, RelightSettings, Scene, SceneAssets, Tone } from '../../services/compositing/types'
 
 /** A decoded layer image. `bounds` is the visible-pixel box as fractions of the image. */
 export interface Asset {
@@ -10,6 +10,11 @@ export interface Asset {
   hasAlpha: boolean
   bounds: { x: number; y: number; width: number; height: number }
   thumb: string
+  tone: Tone
+  /** Light of the photo it was cut from. */
+  sourceTone?: Tone
+  /** Filled in when the image is first used for relighting. */
+  depth?: DepthMap
 }
 
 export type Aspect = 'original' | '1:1' | '4:5' | '16:9' | 'product'
@@ -35,10 +40,16 @@ export const toAssets = (d: Doc): SceneAssets => ({
   background: d.background?.bitmap ?? null,
   subject: d.subject?.bitmap ?? null,
   backgroundIsSubjectSource: d.backgroundIsSubjectSource,
+  subjectDepth: d.subject?.depth,
+  backgroundDepth: d.background?.depth,
+  subjectTone: d.subject?.sourceTone,
 })
 
 export const patchSubject = (d: Doc, p: Partial<Scene['subject']>): Doc => ({ ...d, scene: { ...d.scene, subject: { ...d.scene.subject, ...p } } })
 export const patchBackground = (d: Doc, p: Partial<Scene['background']>): Doc => ({ ...d, scene: { ...d.scene, background: { ...d.scene.background, ...p } } })
+
+/** No effect while relighting is off. */
+export const patchRelight = (d: Doc, p: Partial<RelightSettings>): Doc => (d.scene.relight ? { ...d, scene: { ...d.scene, relight: { ...d.scene.relight, ...p } } } : d)
 
 export function aspectSize(base: { width: number; height: number }, aspect: Aspect) {
   if (aspect === 'original' || aspect === 'product') return { ...base }
@@ -81,12 +92,12 @@ export function resizeCanvas(d: Doc, width: number, height: number, zoom = 1): D
     next.background = { ...scene.background, panX, panY }
   }
   const s = scene.subject
-  next.subject = {
-    ...s,
-    x: 0.5 + (((s.x - 0.5) * scene.width - from.x) * q + to.x) / width,
-    y: 0.5 + (((s.y - 0.5) * scene.height - from.y) * q + to.y) / height,
-    scale: (s.scale * scene.width * q) / width,
-  }
+  const move = (p: { x: number; y: number }) => ({
+    x: 0.5 + (((p.x - 0.5) * scene.width - from.x) * q + to.x) / width,
+    y: 0.5 + (((p.y - 0.5) * scene.height - from.y) * q + to.y) / height,
+  })
+  next.subject = { ...s, ...move(s), scale: (s.scale * scene.width * q) / width }
+  if (scene.relight) next.relight = { ...scene.relight, ...move(scene.relight) }
   return { ...d, scene: next }
 }
 
@@ -127,6 +138,7 @@ export function withBackground(d: Doc | null, a: Asset): Doc {
   if (!d) return { ...fresh, scene, background: a }
   scene.subject = d.scene.subject
   scene.harmonize = d.scene.harmonize
+  scene.relight = d.scene.relight
   if (d.subject) scene.subject = { ...scene.subject, ...placeOnPhoto(scene, d.subject) }
   return { ...fresh, scene, background: a, subject: d.subject }
 }
@@ -147,7 +159,7 @@ export const withFile = (d: Doc | null, a: Asset): Doc => (a.hasAlpha ? withSubj
 
 export function fromHandoff(subject: Asset, original: Asset, name: string): Doc {
   const d = withBackground(null, original)
-  return { ...d, subject, backgroundIsSubjectSource: true, name }
+  return { ...d, subject: { ...subject, sourceTone: original.tone }, backgroundIsSubjectSource: true, name }
 }
 
 export function withoutBackground(d: Doc): Doc {
@@ -169,12 +181,13 @@ export function rotateBackground(d: Doc): Doc {
   next.background.panX = toPan(-bg.panY * a.travelY, b.travelX)
   next.background.panY = toPan(bg.panX * a.travelX, b.travelY)
   next.subject = { ...scene.subject, scale: (scene.subject.scale * scene.width) / size.width }
+  if (scene.relight) next.relight = { ...scene.relight, x: 1 - scene.relight.y, y: scene.relight.x } // the light belongs to the photo
   return { ...d, scene: next, base }
 }
 
 /** Mirrored in place: the visible crop flips instead of jumping to the photo's other side. */
 export const flipBackground = (d: Doc): Doc =>
-  patchBackground(d, { flipX: !d.scene.background.flipX, panX: -d.scene.background.panX || 0 })
+  patchBackground(patchRelight(d, { x: 1 - (d.scene.relight?.x ?? 0) }), { flipX: !d.scene.background.flipX, panX: -d.scene.background.panX || 0 })
 
 /** Marketplace-style packshot: square, white, subject centred on its visible pixels, soft shadow. */
 export function productShot(d: Doc): Doc {
@@ -184,6 +197,7 @@ export function productShot(d: Doc): Doc {
   const vh = a.bounds.height * a.height
   const side = Math.min(PRODUCT_MAX_SIDE, Math.max(1, Math.round(Math.max(vw, vh) / PRODUCT_FILL)))
   const scene: Scene = { ...d.scene, width: side, height: side, background: { ...d.scene.background, kind: 'color', color: '#ffffff' } }
+  scene.relight = null
   scene.harmonize = { strength: 0, lightWrap: 0 } // true colours: do not tint the product towards white
   scene.subject = {
     ...scene.subject,

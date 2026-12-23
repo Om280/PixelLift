@@ -1,7 +1,7 @@
-// Opt-in: executes the real U²-Net-p, BiRefNet and ESRGAN-Slim models on the production build. Run with `npm run test:real`.
+// Opt-in: executes the real U²-Net-p, BiRefNet, Depth Anything and ESRGAN-Slim models on the production build. Run with `npm run test:real`.
 // The first run downloads the background-removal model (up to ~190 MB) into this browser profile.
 import { expect, test } from '@playwright/test'
-import { panel, samplePixels, upload } from './helpers'
+import { fixture, panel, samplePixels, upload } from './helpers'
 
 test('real models: remove background, then AI-upscale the cutout 2× with alpha intact', async ({ page }) => {
   page.on('console', (m) => m.type() === 'error' && console.log('[browser]', m.text()))
@@ -63,4 +63,23 @@ test('real Fast model: removes the background of a photo with alpha intact', asy
   expect(cut.pixels[0][3]).toBeLessThan(10)
   expect(cut.pixels[2][3]).toBeLessThan(10)
   expect(cut.pixels[1][3]).toBeGreaterThan(245)
+})
+
+test('real depth model: Relight finds the light and changes the picture', async ({ page }) => {
+  page.on('console', (m) => m.type() === 'error' && console.log('[browser]', m.text()))
+  await page.goto('/app?tool=edit')
+  await upload(page, 'edit', 'transparent.png')
+  const p = panel(page, 'edit')
+  await p.getByTestId('edit-background-input').setInputFiles(fixture('vase.jpg'))
+  await expect(p.getByTestId('relight')).toBeEnabled()
+  const pixels = () => p.getByTestId('edit-canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL())
+  const plain = await pixels()
+  for (const run of ['first run, includes model download', 'depth already known']) {
+    const t = Date.now()
+    await p.getByTestId('relight').click()
+    await expect(p.getByTestId('light-handle')).toBeVisible({ timeout: 3 * 60_000 })
+    await expect(p.getByTestId('relight')).toBeEnabled({ timeout: 3 * 60_000 })
+    console.log(`relight (${run}): ${((Date.now() - t) / 1000).toFixed(1)} s`)
+  }
+  await expect.poll(pixels).not.toBe(plain)
 })

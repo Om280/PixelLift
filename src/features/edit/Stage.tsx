@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { animate, motion, useMotionValue, useMotionValueEvent, useTransform } from 'motion/react'
-import { Redo2, RotateCw, Undo2 } from 'lucide-react'
+import { Redo2, RotateCw, Sun, Undo2 } from 'lucide-react'
 import { spring } from '../../components/motion'
 import { createCompositor } from '../../services/compositing'
 import type { Compositor } from '../../services/compositing/types'
 import { formatDims } from '../../utils/files'
 import { angleDeg, boxCorners, cornerFactor, hitBox, rotateAbout, scaleAbout, snapDeg, snapToCentre, subjectBox, type Box, type Pt } from './gestures'
-import { backgroundFit, patchBackground, patchSubject, toAssets, toPan, type Doc } from './scene'
+import { backgroundFit, patchBackground, patchRelight, patchSubject, toAssets, toPan, type Doc } from './scene'
 import type { EditStore, Snapshot } from './store'
 
 const MAX_PREVIEW = 1400
@@ -23,6 +23,7 @@ type Gesture = { id: number; start: Doc; from: Pt; client: Pt; moved: boolean } 
   | { kind: 'move' | 'rotate'; box: Box }
   | { kind: 'scale'; box: Box; corner: Pt; anchor: Pt }
   | { kind: 'pan' }
+  | { kind: 'light' }
 )
 
 /** Zooms the background, keeping the photo point under `at` (canvas px) in place. */
@@ -49,6 +50,12 @@ function panBackground(d: Doc, dx: number, dy: number): Doc {
   return patchBackground(d, { panX: toPan(bg.panX * t.travelX + dx, t.travelX), panY: toPan(bg.panY * t.travelY + dy, t.travelY) })
 }
 
+/** `dx` and `dy` in canvas px. The light may leave the picture, but not get lost. */
+function moveLight(d: Doc, dx: number, dy: number): Doc {
+  const l = d.scene.relight
+  return l ? patchRelight(d, { x: clamp(l.x + dx / d.scene.width, -0.5, 1.5), y: clamp(l.y + dy / d.scene.height, -0.5, 1.5) }) : d
+}
+
 interface Props {
   store: EditStore
   snap: Snapshot
@@ -69,6 +76,7 @@ export function Stage({ store, snap, compare, onDropFile }: Props) {
   const frameRef = useRef<SVGPolygonElement>(null)
   const stemRef = useRef<SVGLineElement>(null)
   const handles = useRef<(HTMLDivElement | null)[]>([])
+  const lightRef = useRef<HTMLButtonElement>(null)
   const guideX = useRef<HTMLDivElement>(null)
   const guideY = useRef<HTMLDivElement>(null)
   const sliderRef = useRef<HTMLButtonElement>(null)
@@ -96,6 +104,14 @@ export function Stage({ store, snap, compare, onDropFile }: Props) {
   // ---------- drawing ----------
   const placeOverlay = useCallback(() => {
     const d = store.live()
+    const light = d?.scene.relight
+    if (light && fit && lightRef.current) {
+      // A light outside the picture keeps its handle at the edge of the pane.
+      const x = clamp((pane.w - d.scene.width * fit) / 2 + light.x * d.scene.width * fit, 20, pane.w - 20)
+      const y = clamp((pane.h - d.scene.height * fit) / 2 + light.y * d.scene.height * fit, 20, pane.h - 20)
+      lightRef.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`
+      lightRef.current.dataset.behind = String(light.depth < 0)
+    }
     if (!d?.subject || !fit || !frameRef.current) return
     const ox = (pane.w - d.scene.width * fit) / 2
     const oy = (pane.h - d.scene.height * fit) / 2
@@ -137,7 +153,7 @@ export function Stage({ store, snap, compare, onDropFile }: Props) {
     const maxSide = slowFrames.current >= 2 ? Math.ceil(full / 2) : full
     const t0 = performance.now()
     try {
-      compositor.current.render(canvasRef.current, d.scene, toAssets(d), { maxSide })
+      compositor.current.render(canvasRef.current, d.scene, toAssets(d), { maxSide, draft: store.previewing() })
       if (beforeRef.current) compositor.current.render(beforeRef.current, d.scene, toAssets(d), { maxSide, withoutHarmonize: true })
       setRenderError(false)
       if (performance.now() - t0 > SLOW_MS) slowFrames.current++
@@ -192,7 +208,8 @@ export function Stage({ store, snap, compare, onDropFile }: Props) {
     const box = boxOf(start)
     const common = { id: e.pointerId, start, from, client: { x: e.clientX, y: e.clientY }, moved: false }
     const handle = (e.target as HTMLElement).closest<HTMLElement>('[data-handle]')?.dataset.handle
-    if (box && handle === 'rotate') gesture.current = { ...common, kind: 'rotate', box }
+    if (handle === 'light') gesture.current = { ...common, kind: 'light' }
+    else if (box && handle === 'rotate') gesture.current = { ...common, kind: 'rotate', box }
     else if (box && handle) {
       const pts = boxCorners(box)
       gesture.current = { ...common, kind: 'scale', box, corner: pts[+handle], anchor: pts[(+handle + 2) % 4] }
@@ -229,6 +246,7 @@ export function Stage({ store, snap, compare, onDropFile }: Props) {
       e.currentTarget.style.cursor = 'grabbing'
       return store.preview(() => panBackground(start, dx, dy))
     }
+    if (g.kind === 'light') return store.preview(() => moveLight(start, dx, dy))
     if (g.kind === 'move') {
       const fix = snapToCentre(s, { ...g.box, cx: g.box.cx + dx, cy: g.box.cy + dy }, SNAP_PX / fit)
       showGuides(fix.x, fix.y)
@@ -391,6 +409,30 @@ export function Stage({ store, snap, compare, onDropFile }: Props) {
           </div>
         )}
 
+        {doc.scene.relight && doc.subject && fit > 0 && (
+          <button
+            ref={lightRef}
+            type="button"
+            data-handle="light"
+            data-testid="light-handle"
+            aria-label="Light. Arrow keys move it"
+            title="Drag to move the light"
+            className="group absolute top-0 left-0 z-10 flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-full active:cursor-grabbing"
+            onKeyDown={(e) => {
+              const step = Math.min(W, H) * (e.shiftKey ? 0.1 : 0.02)
+              const by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
+              if (!by || gesture.current) return
+              e.preventDefault()
+              store.preview((d) => moveLight(d, by[0], by[1]))
+              store.commitSoon()
+            }}
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#fff6] bg-[#ffd76a] text-[#4a3300] shadow-[0_0_0_4px_rgb(255_215_106/0.25),0_2px_10px_#0009] transition-[scale,background-color] duration-150 group-hover:scale-110 group-active:scale-95 group-data-[behind=true]:border-dashed group-data-[behind=true]:border-[#ffd76a] group-data-[behind=true]:bg-ink-950/80 group-data-[behind=true]:text-[#ffd76a]">
+              <Sun size={16} strokeWidth={2.25} />
+            </span>
+          </button>
+        )}
+
         {compare && fit > 0 && (
           <>
             <div className="pointer-events-none absolute top-1/2 left-1/2 z-10" style={{ width: cssW, height: cssH, marginLeft: -cssW / 2, marginTop: -cssH / 2 }}>
@@ -434,7 +476,7 @@ export function Stage({ store, snap, compare, onDropFile }: Props) {
               </motion.div>
             </div>
             <span className={`${chip} left-3 text-ink-300`}>Before</span>
-            <span className={`${chip} right-3 text-ink-100`}>Harmonized</span>
+            <span className={`${chip} right-3 text-ink-100`}>{doc.scene.relight ? 'Relit' : 'Harmonized'}</span>
           </>
         )}
 

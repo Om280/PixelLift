@@ -29,7 +29,7 @@ export const AboutDialog = forwardRef<HTMLDialogElement>(function AboutDialog(_,
           <p>
             Downloading a model is not the same as uploading your image. AI background removal fetches
             its model from Hugging Face: Fast (U²-Net-p, about 5 MB) starts when you add a photo that needs it, and Best
-            (BiRefNet-lite, about 100–190 MB depending on the processor) only when you run it. The ONNX Runtime WebAssembly runtime
+            (BiRefNet-lite, about 100–190 MB depending on the processor) only when you run it. Relight fetches a depth model (Depth Anything V2 Small, 27 MB) when you first use it. The ONNX Runtime WebAssembly runtime
             comes from the jsDelivr CDN. They are cached by the browser. The ESRGAN-Slim upscaling weights (about 0.9 MB
             per scale) are served by this site. Offline use only works after these have been cached.
           </p>
@@ -37,7 +37,7 @@ export const AboutDialog = forwardRef<HTMLDialogElement>(function AboutDialog(_,
         <section>
           <h3 className="label mb-1.5">Hardware</h3>
           <p>
-            The Fast model runs on the CPU. Best tries WebGPU and falls back to the CPU if WebGPU is missing or gives a bad result. The
+            The Fast and depth models run on the CPU. Best tries WebGPU and falls back to the CPU if WebGPU is missing or gives a bad result. The
             upscaler runs on WebGL where available. Each result shows what it actually ran on.
           </p>
         </section>
@@ -51,6 +51,7 @@ export const AboutDialog = forwardRef<HTMLDialogElement>(function AboutDialog(_,
             <li>
               BiRefNet-lite 512 ONNX (studioludens) — MIT, © 2024 ZhengPeng, © 2026 Studio Ludens V.O.F.
             </li>
+            <li>Depth Anything V2 Small ONNX (onnx-community, from DepthAnything) — Apache-2.0</li>
             <li>
               <a className="text-accent-400 hover:underline" href="https://github.com/thekevinscott/upscalerjs" target="_blank" rel="noreferrer">UpscalerJS</a> &amp; ESRGAN-Slim — MIT © Kevin Scott; trained with idealo/image-super-resolution (Apache-2.0)
             </li>

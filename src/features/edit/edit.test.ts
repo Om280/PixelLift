@@ -6,6 +6,7 @@ import {
   flipBackground,
   fromHandoff,
   patchBackground,
+  patchRelight,
   patchSubject,
   productShot,
   rotateBackground,
@@ -20,7 +21,7 @@ import {
 import { createEditStore } from './store'
 
 const asset = (width: number, height: number, bounds = { x: 0, y: 0, width: 1, height: 1 }, hasAlpha = false) =>
-  ({ bitmap: { close: vi.fn() } as unknown as ImageBitmap, name: `${width}.png`, width, height, hasAlpha, bounds, thumb: '' }) satisfies Asset
+  ({ bitmap: { close: vi.fn() } as unknown as ImageBitmap, name: `${width}.png`, width, height, hasAlpha, bounds, thumb: '', tone: { mean: 0.2, ambient: [1, 1, 1] } }) satisfies Asset
 const cutout = () => asset(1000, 500, { x: 0.1, y: 0.2, width: 0.4, height: 0.6 }, true)
 const box = (d: Doc) => subjectBox(d.scene, d.subject!)
 const near = (a: number, b: number) => expect(a).toBeCloseTo(b, 6)
@@ -248,5 +249,32 @@ describe('history', () => {
     expect(s.live()!.background).toBe(photos[7])
     s.clear()
     for (const p of photos) expect(p.bitmap.close).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('relight settings', () => {
+  const lit = (d: Doc): Doc => ({ ...d, scene: { ...d.scene, relight: { strength: 100, x: 0.25, y: 0.5, depth: 0, softness: 50, shadow: 80, reflection: 0 } } })
+
+  it('keeps the light at the same spot of the photo when the canvas is cropped', () => {
+    const d = lit(withBackground(null, asset(1600, 900)))
+    const cropped = setAspect(d, '1:1')
+    // The crop cuts 350 px off the left, so 400 px in becomes 50 px in.
+    expect(cropped.scene.relight!.x).toBeCloseTo(50 / 900)
+    expect(setAspect(cropped, 'original').scene.relight!.x).toBeCloseTo(0.25)
+  })
+
+  it('moves the light with the photo when that is mirrored or turned', () => {
+    const d = lit(withBackground(null, asset(1600, 900)))
+    d.scene.relight!.y = 0.1
+    expect(flipBackground(d).scene.relight!.x).toBeCloseTo(0.75)
+    expect(flipBackground(flipBackground(d)).scene.relight).toEqual(d.scene.relight)
+    expect(rotateBackground(d).scene.relight).toMatchObject({ x: 0.9, y: 0.25 })
+    expect([1, 2, 3, 4].reduce(rotateBackground, d).scene.relight!.x).toBeCloseTo(0.25)
+  })
+
+  it('changes nothing while relighting is off, and a product shot turns it off', () => {
+    const d = withSubject(withBackground(null, asset(1600, 900)), asset(400, 800))
+    expect(patchRelight(d, { x: 1 })).toBe(d)
+    expect(productShot(lit(d)).scene.relight).toBeNull()
   })
 })

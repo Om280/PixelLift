@@ -7,10 +7,14 @@ import { loadAsset } from './assets'
 import { fromHandoff, withBackground, withFile, withSubject, type Asset, type Doc } from './scene'
 import { Panel } from './Panel'
 import { Stage } from './Stage'
+import { ensureDepth, relit, type RelightProgress } from './relight'
 import { createEditStore } from './store'
 import type { EditToolProps } from './types'
 
 const message = (e: unknown) => (e instanceof ImageInputError ? e.message : 'This image could not be opened.')
+
+const relightMessage = (e: unknown) => (e instanceof Error ? e.message : 'Relighting did not work on this image.')
+const hasDepth = (d: Doc) => !!d.subject?.depth && (d.scene.background.kind !== 'image' || !!d.background?.depth)
 
 /** Fields where Ctrl+Z belongs to the text, not the canvas. */
 const isTyping = (el: Element | null) =>
@@ -22,6 +26,8 @@ export function EditTool({ active, handoff, onSendToUpscaler }: EditToolProps) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [compare, setCompare] = useState(false)
+  const [relighting, setRelighting] = useState<RelightProgress | null>(null)
+  const [relightError, setRelightError] = useState<string | null>(null)
   const seq = useRef(0)
 
   useEffect(
@@ -46,12 +52,42 @@ export function EditTool({ active, handoff, onSendToUpscaler }: EditToolProps) {
       if (failed) setError(message(failed.reason))
       else {
         store.commit()
-        store.open(build(store.live(), assets))
+        let next = build(store.live(), assets)
+        if (next.scene.relight) {
+          // A new picture has new light: find it again before showing the result.
+          let failed = false
+          try {
+            await ensureDepth(next, setRelighting)
+          } catch (e) {
+            failed = true
+            if (id === seq.current) setRelightError(relightMessage(e))
+          }
+          setRelighting(null)
+          if (id !== seq.current) return assets.forEach((a) => a.bitmap.close())
+          store.commit()
+          next = build(store.live(), assets) // edits made while waiting are kept
+          next = failed ? { ...next, scene: { ...next.scene, relight: null } } : relit(next)
+        }
+        store.open(next)
       }
       setLoading(false)
     },
     [store],
   )
+
+  const relight = async () => {
+    const id = seq.current
+    setRelightError(null)
+    setRelighting({ label: 'Reading the subject’s shape' })
+    try {
+      // The user can swap images meanwhile; what is open at the end counts.
+      for (let d = store.live(); d?.subject && !hasDepth(d) && id === seq.current; d = store.live()) await ensureDepth(d, setRelighting)
+      if (id === seq.current && store.live()?.subject) store.edit(relit)
+    } catch (e) {
+      if (id === seq.current) setRelightError(relightMessage(e))
+    }
+    setRelighting(null)
+  }
 
   const openFile = useCallback((f: File) => void open([{ blob: f, name: f.name }], (d, [a]) => withFile(d, a)), [open])
   usePasteImage(active, openFile)
@@ -111,7 +147,7 @@ export function EditTool({ active, handoff, onSendToUpscaler }: EditToolProps) {
       <div className="relative min-h-0 border-ink-700 lg:border-r">
         {loading && (
           <div className="absolute inset-x-0 top-3 z-20 mx-auto w-44 rounded-(--radius) bg-ink-950/90 px-3 py-2">
-            <Progress label="Opening image" />
+            <Progress label={relighting?.label ?? 'Opening image'} value={relighting?.value} />
           </div>
         )}
         <Stage store={store} snap={snap} compare={compare && canCompare} onDropFile={openFile} />
@@ -127,8 +163,12 @@ export function EditTool({ active, handoff, onSendToUpscaler }: EditToolProps) {
           setLoading(false)
           setError(null)
           setCompare(false)
+          setRelightError(null)
           store.clear()
         }}
+        onRelight={() => void relight()}
+        relighting={relighting}
+        relightError={relightError}
         loading={loading}
         error={error}
         onSendToUpscaler={onSendToUpscaler}

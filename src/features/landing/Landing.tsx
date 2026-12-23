@@ -163,7 +163,7 @@ const shots = [
   {
     id: 'edit',
     label: 'Edit',
-    alt: 'PixelLift Edit tool: the vase cutout placed on a sunset photo with its colours matched to the scene, and background, harmonize and adjustment controls in a side panel.',
+    alt: 'PixelLift Edit tool: the vase cutout placed in a sunset scene and lit from the side of the sun, with its shadow on the floor, a draggable light, and relighting controls in a side panel.',
   },
   {
     id: 'upscale',
@@ -315,8 +315,8 @@ const features = [
   },
   {
     icon: Blend,
-    title: 'Harmonize',
-    body: 'One click matches the subject to its new scene with automatic colour matching, a soft edge glow and a shadow. Every part has a slider.',
+    title: 'Relight',
+    body: 'It finds the light in the new scene, shades your subject from that side and casts its shadow on the floor. Drag the sun to move the light.',
     wide: true,
   },
   {
@@ -386,8 +386,8 @@ const faqs: { q: string; a: ReactNode }[] = [
     a: 'The AI remover needs a model, which your browser downloads once and then caches. Fast is under 10 MB and starts loading when you drop a photo that needs it. Best gives cleaner edges, is up to about 190 MB, and only downloads if you choose it. A plain, even backdrop needs no model at all.',
   },
   {
-    q: 'Is Harmonize AI?',
-    a: 'No. It measures the colours of the scene and shifts the subject towards them, within limits. It does not change the direction of the light on your subject.',
+    q: 'How does Relight work?',
+    a: 'A 27 MB AI model, downloaded once, estimates the depth of your subject and scene on your device. PixelLift uses that to shade the subject and place its shadow. It shades your own pixels and does not generate new ones. It is an estimate, so strong shadows already in the photo will still show. Match colours is the quick option, with no AI and no download.',
   },
   {
     q: 'Does upscaling add real detail?',

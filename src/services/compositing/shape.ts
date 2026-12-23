@@ -48,6 +48,13 @@ export function opaqueBounds(img: Pixels): { x: number; y: number; width: number
   return x1 < 0 ? null : { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 }
 }
 
+/** True when the photo ended before the subject did, so its feet are unknown. `b` is the visible box in fractions. A trimmed cutout touches every side and does not count. */
+export function cutOffBelow(b: { x: number; y: number; width: number; height: number }): boolean {
+  const near = 0.008
+  const bottom = b.y + b.height > 1 - near
+  return bottom && !(b.y < near && b.x < near && b.x + b.width > 1 - near)
+}
+
 /** Distance in pixels from each pixel to the shape (alpha of at least half), 0 inside. Exact Euclidean (Felzenszwalb). */
 export function distanceOutside(alpha: Float32Array, width: number, height: number): Float32Array {
   const d = new Float32Array(alpha.length)

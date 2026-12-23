@@ -46,6 +46,37 @@ export interface HarmonizeSettings {
   lightWrap: number
 }
 
+/** Relighting from estimated depth. It replaces colour matching while it is on. */
+export interface RelightSettings {
+  /** 0–100: how far the subject's light moves to the scene's. */
+  strength: number
+  /** Where the light is, in canvas fractions. May lie outside the canvas. */
+  x: number
+  y: number
+  /** -100 = behind the subject, 100 = in front of it, next to the viewer. */
+  depth: number
+  /** 0 = hard sun, 100 = overcast. */
+  softness: number
+  /** Cast and contact shadow, 0–100. */
+  shadow: number
+  /** Mirror image on a glossy floor, 0–100. */
+  reflection: number
+}
+
+/** Estimated nearness, 0 (far) to 1 (near), for the part of an image given by `region` (fractions of that image). */
+export interface DepthMap {
+  data: Float32Array
+  width: number
+  height: number
+  region: { x: number; y: number; width: number; height: number }
+}
+
+/** Overall light of a picture, linear. `ambient` is its average colour with a brightness of 1. */
+export interface Tone {
+  mean: number
+  ambient: [number, number, number]
+}
+
 export interface Scene {
   /** Output size in pixels. */
   width: number
@@ -53,6 +84,8 @@ export interface Scene {
   background: BackgroundLayer
   subject: SubjectLayer
   harmonize: HarmonizeSettings
+  /** Needs `SceneAssets.subjectDepth`; ignored without it. */
+  relight: RelightSettings | null
 }
 
 export interface SceneAssets {
@@ -62,13 +95,19 @@ export interface SceneAssets {
   subject: ImageBitmap | null
   /** True when `background` is the very photo the cutout came from, so blur must fill in the subject first. */
   backgroundIsSubjectSource: boolean
+  subjectDepth?: DepthMap | null
+  backgroundDepth?: DepthMap | null
+  /** Light of the photo the subject came from, when known. */
+  subjectTone?: Tone | null
 }
 
 export interface RenderOptions {
   /** Longest side of the rendered canvas. Omit for full output size (export). */
   maxSide?: number
-  /** Skip colour matching and light wrap: the "before" side of the comparison. */
+  /** Skip relighting, colour matching and light wrap: the "before" side of the comparison. */
   withoutHarmonize?: boolean
+  /** Coarser ground shadows, for frames drawn during a drag. */
+  draft?: boolean
 }
 
 /** Stateful so unchanged stages (blurred background, adjusted subject) are reused between slider ticks. */

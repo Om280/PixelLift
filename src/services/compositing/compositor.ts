@@ -12,8 +12,9 @@ import {
   type LabStats,
   type Transfer,
 } from './color'
-import { distanceOutside, opaqueBounds, rimMask } from './shape'
-import type { BackgroundLayer, Compositor, HarmonizeSettings, RenderOptions, Scene, SceneAssets, SubjectLayer } from './types'
+import { applyShading, castShadow, depthAt, floorMask, groundOf, lightColors, sceneLight, shade, shadowLayers, subjectShape, toneOf, unit as unitVector, type SceneLight, type Vec3 } from './relight'
+import { cutOffBelow, distanceOutside, opaqueBounds, rimMask } from './shape'
+import type { BackgroundLayer, Compositor, HarmonizeSettings, RelightSettings, RenderOptions, Scene, SceneAssets, SubjectLayer, Tone } from './types'
 
 type Canvas = OffscreenCanvas | HTMLCanvasElement
 type Ctx = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
@@ -23,6 +24,10 @@ type Layer = ImageBitmap | Canvas
 const THUMB_SIDE = 96
 const RIM_SIDE = 400
 const OUTLINE_FIELD_SIDE = 800
+/** Relighting works on maps of these sizes, whatever the output size. */
+const SHAPE_SIDE = 448
+const FLOOR_SIDE = 420
+const DRAFT_FLOOR_SIDE = 240
 /** Background blur (Gaussian sigma) at 100, as a share of the shorter side. */
 const MAX_BLUR = 0.05
 
@@ -289,10 +294,11 @@ function renderSubject(
   { adjust }: SubjectLayer,
   at: Placement,
   transfer: Transfer | null,
+  relit: Relit | null = null,
 ): { img: Layer; part: Part } {
   // The match is measured on the untouched subject and applied last, so it does not undo the user's own adjustments.
   const fns = [adjuster(adjust), transfer && matcher(transfer)].filter((fn) => fn !== null)
-  const perPixel = fns.length > 0 || adjust.sharpen > 0
+  const perPixel = fns.length > 0 || adjust.sharpen > 0 || relit !== null
   const src = layerFor(cache, 'subject', subject, at.w / subject.width, perPixel)
   if (!perPixel) return { img: src, part: WHOLE }
   const size = [idOf(subject), src.width, src.height]
@@ -310,12 +316,13 @@ function renderSubject(
       part: { x: x / src.width, y: y / src.height, w: w / src.width, h: h / src.height },
     }
   })
-  const img = cache.get('subject', [size, adjust, transfer], () => {
+  const img = cache.get('subject', [size, adjust, transfer, relit?.key], () => {
     const ctx = makeCanvas(px.width, px.height)
     const out = ctx.createImageData(px.width, px.height)
     if (fns.length) applyLut(px.data, out.data, bakeLut(fns))
     else out.data.set(px.data)
     sharpenLayer(cache, 'subject', size, px, out, adjust.sharpen, Math.min(src.width, src.height))
+    relit?.apply(out, part)
     ctx.putImageData(out, 0, 0)
     return ctx.canvas
   })
@@ -419,6 +426,194 @@ function drawLightWrap(ctx: Ctx, cache: StageCache, m: Measured, subject: ImageB
   ctx.globalAlpha = 1
 }
 
+// ---------- Relighting ----------
+
+interface Relit {
+  key: unknown[]
+  apply: (img: ImageData, part: Part) => void
+}
+
+/** Middle of the subject's visible pixels on the canvas. `box` is their place in the image, in fractions. */
+function visibleCentre(layer: SubjectLayer, at: Placement, box: { x: number; y: number; width: number; height: number }) {
+  const dx = (box.x + box.width / 2 - 0.5) * at.w * (layer.flipX ? -1 : 1)
+  const dy = (box.y + box.height / 2 - 0.5) * at.h
+  const a = (layer.rotation * Math.PI) / 180
+  return { x: at.cx + dx * Math.cos(a) - dy * Math.sin(a), y: at.cy + dx * Math.sin(a) + dy * Math.cos(a) }
+}
+
+const placementOf = (scene: Scene, subject: ImageBitmap, w: number, h: number): Placement => {
+  const drawnW = scene.subject.scale * w
+  return { cx: scene.subject.x * w, cy: scene.subject.y * h, w: drawnW, h: (drawnW * subject.height) / subject.width }
+}
+
+/** A photo's brightness is unknown for a loose cutout; guessing an ordinary one beats turning white things grey. */
+const looseTone = (own: Tone): Tone => ({ mean: clamp(own.mean, 0.12, 0.3), ambient: [1, 1, 1] })
+
+/** Everything about the light that is the same at every output size. Null without an estimated depth. */
+function planRelight(cache: StageCache, scene: Scene, assets: SceneAssets, settings: RelightSettings) {
+  const { subject, subjectDepth } = assets
+  if (!subject || !subjectDepth) return null
+  const shape = cache.get('shape', [idOf(subject), idOf(subjectDepth)], () => {
+    const f = Math.min(1, 256 / Math.max(subject.width, subject.height))
+    const small = makeCanvas(subject.width * f, subject.height * f, true)
+    small.drawImage(layerFor(cache, 'subject', subject, f, true), 0, 0, small.canvas.width, small.canvas.height)
+    const { width: sw, height: sh } = small.canvas
+    const b = opaqueBounds(readAll(small))
+    if (!b) return null
+    const bounds = { x: b.x / sw, y: b.y / sh, width: b.width / sw, height: b.height / sh }
+    // A little room around it, so blurs do not meet the border of the map.
+    const pad = 0.05 * Math.max(bounds.width * subject.width, bounds.height * subject.height)
+    const part = {
+      x: bounds.x - pad / subject.width,
+      y: bounds.y - pad / subject.height,
+      w: bounds.width + (2 * pad) / subject.width,
+      h: bounds.height + (2 * pad) / subject.height,
+    }
+    const k = Math.min(1, SHAPE_SIDE / Math.max(part.w * subject.width, part.h * subject.height))
+    const ctx = makeCanvas(part.w * subject.width * k, part.h * subject.height * k, true)
+    const { width: mw, height: mh } = ctx.canvas
+    ctx.drawImage(layerFor(cache, 'subject', subject, k, true), (-part.x * mw) / part.w, (-part.y * mh) / part.h, mw / part.w, mh / part.h)
+    const img = readAll(ctx)
+    const depth = new Float32Array(mw * mh)
+    for (let p = 0; p < depth.length; p++)
+      depth[p] = depthAt(subjectDepth, part.x + (((p % mw) + 0.5) / mw) * part.w, part.y + ((Math.floor(p / mw) + 0.5) / mh) * part.h)
+    return { ...subjectShape(img, depth), part, bounds, tone: toneOf(img) }
+  })
+  if (!shape) return null
+
+  const from = assets.subjectTone ?? looseTone(shape.tone)
+  const measured = measure(cache, scene, assets)
+  const light: SceneLight = measured
+    ? cache.get('scene:light', [idOf(measured.target)], () => sceneLight(measured.target.img, measured.target.own))
+    : { ...from, color: [1, 1, 1], peak: 1, at: { x: 0.5, y: 0 } }
+
+  const { width, height, subject: layer } = scene
+  const centre = visibleCentre(layer, placementOf(scene, subject, width, height), shape.bounds)
+  const reach = Math.min(width, height) / 2
+  // Rounded, so moving the subject by a hair does not recompute the light on it.
+  const [lx, ly, lz] = unitVector([(settings.x * width - centre.x) / reach, (centre.y - settings.y * height) / reach, (settings.depth / 100) * 0.9]).map(
+    (v) => Math.round(v * 100) / 100,
+  )
+  const hardness = 1 - clamp(settings.softness / 100, 0, 1)
+  return { shape, from, light, direction: [lx, ly, lz] as Vec3, hardness }
+}
+type RelightPlan = NonNullable<ReturnType<typeof planRelight>>
+
+/** The light as the subject image sees it: undoes the layer's rotation and mirroring. */
+function relightSubject(cache: StageCache, plan: RelightPlan, layer: SubjectLayer, strength: number): Relit {
+  const { shape, direction, hardness, light, from } = plan
+  const cos = Math.cos((layer.rotation * Math.PI) / 180)
+  const sin = Math.sin((layer.rotation * Math.PI) / 180)
+  const flip = layer.flipX ? -1 : 1
+  const inImage = (x: number, y: number): [number, number] => [(x * cos - y * sin) * flip, x * sin + y * cos]
+  const local: Vec3 = [...inImage(direction[0], direction[1]), direction[2]]
+  const up = inImage(0, 1)
+  const at = [idOf(shape), local, up, hardness]
+  return {
+    key: [at, idOf(light), from, strength],
+    apply(img, part) {
+      const shading = cache.get('shading', at, () => shade(shape, local, up, hardness))
+      const box = shape.part
+      applyShading(img, shading, { x: (part.x - box.x) / box.w, y: (part.y - box.y) / box.h, w: part.w / box.w, h: part.h / box.h }, lightColors(light, from, direction), strength / 100)
+    },
+  }
+}
+
+/** Nearness of the background under each canvas pixel. */
+function backgroundDepth(scene: Scene, photo: ImageBitmap, depth: NonNullable<SceneAssets['backgroundDepth']>, w: number, h: number): Float32Array {
+  const bg = scene.background
+  const turned = bg.quarterTurns % 2 === 1
+  const pw = turned ? photo.height : photo.width
+  const ph = turned ? photo.width : photo.height
+  const s = Math.max(w / pw, h / ph) * Math.max(1, bg.zoom)
+  const ox = w / 2 + (bg.panX * (pw * s - w)) / 2
+  const oy = h / 2 + (bg.panY * (ph * s - h)) / 2
+  const cos = [1, 0, -1, 0][bg.quarterTurns]
+  const sin = [0, 1, 0, -1][bg.quarterTurns]
+  const out = new Float32Array(w * h)
+  for (let p = 0; p < out.length; p++) {
+    const dx = ((p % w) + 0.5 - ox) * (bg.flipX ? -1 : 1)
+    const dy = Math.floor(p / w) + 0.5 - oy
+    out[p] = depthAt(depth, (dx * cos + dy * sin) / (photo.width * s) + 0.5, (dy * cos - dx * sin) / (photo.height * s) + 0.5)
+  }
+  return out
+}
+
+/** Where the subject stands on a small copy of the canvas. Null when its feet are not in the picture. */
+function standing(cache: StageCache, scene: Scene, assets: SceneAssets, plan: RelightPlan, side: number) {
+  const { subject, background, backgroundDepth: depth } = assets
+  if (!subject || cutOffBelow(plan.shape.bounds)) return null
+  const { x, y, scale, rotation, flipX } = scene.subject
+  const { adjust: _adjust, blur: _blur, color: _color, ...view } = scene.background
+  const photo = view.kind === 'image' ? background : null
+  return cache.get('standing', [idOf(subject), x, y, scale, rotation, flipX, view, photo && idOf(photo), depth && idOf(depth), scene.width, scene.height, side], () => {
+    const f = side / Math.max(scene.width, scene.height)
+    const ctx = makeCanvas(scene.width * f, scene.height * f, true)
+    const { width: w, height: h } = ctx.canvas
+    const at = placementOf(scene, subject, w, h)
+    drawPlaced(ctx, layerFor(cache, 'subject', subject, at.w / subject.width, true), scene.subject, at)
+    const { data } = readAll(ctx)
+    const alpha = new Float32Array(w * h)
+    for (let p = 0; p < alpha.length; p++) alpha[p] = data[p * 4 + 3] / 255
+    const ground = groundOf(alpha, w, h)
+    let below = 0
+    for (let c = 0; c < w; c++) below += alpha[(h - 1) * w + c]
+    if (!ground || below > ground.wide * 0.12) return null
+    const feet = Math.max(...ground.line)
+    const floor = photo && depth ? floorMask(backgroundDepth(scene, photo, depth, w, h), w, h, feet - ground.tall * 0.02) : null
+    return { alpha, ground, floor, w, h }
+  })
+}
+type Standing = NonNullable<ReturnType<typeof standing>>
+
+function drawCastShadow(ctx: Ctx, cache: StageCache, plan: RelightPlan, on: Standing, amount: number) {
+  const canvas = cache.get('cast', [idOf(on), plan.direction, plan.hardness, idOf(plan.light)], () => {
+    const layers = cache.get('cast:layers', [idOf(on), plan.hardness], () => shadowLayers(on.alpha, on.w, on.h, on.ground.size, plan.hardness))
+    const density = castShadow(layers, on.w, on.h, on.ground, plan.direction, plan.hardness, on.floor)
+    // Shadows are lit by the room, so they keep a trace of its colour.
+    const tint = plan.light.ambient.map((v) => Math.round(clamp(v, 0, 2) * 9))
+    return alphaCanvas(on.w, on.h, density, `rgb(${tint.join(' ')})`)
+  })
+  ctx.globalAlpha = clamp(amount / 100, 0, 1)
+  ctx.drawImage(canvas, 0, 0, ctx.canvas.width, ctx.canvas.height)
+  ctx.globalAlpha = 1
+}
+
+/** Mirrors the finished subject at the floor line, column by column because it need not be level. */
+function drawReflection(ctx: Ctx, cache: StageCache, on: Standing, painted: ReturnType<typeof renderSubject>, layer: SubjectLayer, at: Placement, amount: number) {
+  const { width, height } = ctx.canvas
+  const upright = makeCanvas(width, height)
+  drawPlaced(upright, painted.img, layer, at, painted.part)
+  const { ground, floor, w, h } = on
+  const mirrored = cache.get('scratch', [width, height], () => makeCanvas(width, height))
+  mirrored.globalCompositeOperation = 'source-over' // light wrap shares this canvas
+  mirrored.clearRect(0, 0, width, height)
+  const reach = Math.round((ground.tall * 0.75 * height) / h)
+  const x0 = Math.max(0, Math.floor((ground.left / w) * width))
+  const x1 = Math.min(width, Math.ceil(((ground.right + 1) / w) * width))
+  mirrored.scale(1, -1)
+  for (let x = x0; x < x1; x++) {
+    const gx = clamp(((x + 0.5) * w) / width - 0.5, 0, w - 1.001)
+    const line = Math.round(((ground.line[gx | 0] * (1 - (gx % 1)) + ground.line[(gx | 0) + 1] * (gx % 1)) * height) / h)
+    const n = Math.min(reach, line)
+    if (n > 0) mirrored.drawImage(upright.canvas, x, line - n, 1, n, x, -line - n, 1, n)
+  }
+  mirrored.resetTransform()
+  const fade = cache.get('reflection:fade', [idOf(on)], () => {
+    const alpha = new Float32Array(w * h)
+    for (let p = 0; p < alpha.length; p++) {
+      const away = (Math.floor(p / w) - ground.line[p % w]) / (ground.tall * 0.75)
+      alpha[p] = clamp(1 - away, 0, 1) ** 1.6 * (floor ? floor[p] : 1)
+    }
+    return alphaCanvas(w, h, alpha)
+  })
+  mirrored.globalCompositeOperation = 'destination-in'
+  mirrored.drawImage(fade, 0, 0, width, height)
+  ctx.globalAlpha = clamp(amount / 100, 0, 1) * 0.7
+  ctx.drawImage(mirrored.canvas, 0, 0)
+  ctx.globalAlpha = 1
+}
+
 export function createCompositor(): Compositor {
   const preview = new StageCache()
 
@@ -441,13 +636,24 @@ export function createCompositor(): Compositor {
     const { subject } = assets
     const layer = scene.subject
     if (!subject || layer.scale <= 0) return
-    const drawnW = layer.scale * w
-    const at = { cx: layer.x * w, cy: layer.y * h, w: drawnW, h: (drawnW * subject.height) / subject.width }
+    const at = placementOf(scene, subject, w, h)
     const unit = Math.min(w, h) / 100
 
     if (layer.shadow.enabled && layer.shadow.opacity > 0) drawShadow(ctx, cache, subject, layer, at, unit)
-    if (layer.outline.enabled && layer.outline.width > 0) drawOutline(ctx, cache, subject, layer, at, unit)
 
+    const { relight } = scene
+    const plan = relight && !options.withoutHarmonize ? planRelight(cache, scene, assets, relight) : null
+    if (relight && plan) {
+      const painted = renderSubject(cache, subject, layer, at, null, relightSubject(cache, plan, layer, relight.strength))
+      const on = relight.shadow > 0 || relight.reflection > 0 ? standing(cache, scene, assets, plan, options.draft ? DRAFT_FLOOR_SIDE : FLOOR_SIDE) : null
+      if (on && relight.reflection > 0) drawReflection(ctx, cache, on, painted, layer, at, relight.reflection)
+      if (on && relight.shadow > 0) drawCastShadow(ctx, cache, plan, on, relight.shadow)
+      if (layer.outline.enabled && layer.outline.width > 0) drawOutline(ctx, cache, subject, layer, at, unit)
+      drawPlaced(ctx, painted.img, layer, at, painted.part)
+      return
+    }
+
+    if (layer.outline.enabled && layer.outline.width > 0) drawOutline(ctx, cache, subject, layer, at, unit)
     const { strength, lightWrap } = scene.harmonize
     const measured = !options.withoutHarmonize && (strength > 0 || lightWrap > 0) ? measure(cache, scene, assets) : null
     const stats = measured && strength > 0 ? targetStats(measured, layer) : null
@@ -496,3 +702,38 @@ export function autoHarmonize(scene: Scene, assets: SceneAssets): { harmonize: H
     },
   }
 }
+
+/** Finds the light in the background and places it. Null when there is no depth, no subject, or nothing around it to learn from. */
+export function autoRelight(scene: Scene, assets: SceneAssets): RelightSettings | null {
+  const { subject } = assets
+  const cache = new StageCache()
+  const measured = measure(cache, scene, assets)
+  if (!subject || !assets.subjectDepth || !measured) return null
+  const { peak, at } = sceneLight(measured.target.img, measured.target.own)
+  const { bounds, thumb, w, h } = measured
+  const box = { x: bounds.x / thumb.width, y: bounds.y / thumb.height, width: bounds.width / thumb.width, height: bounds.height / thumb.height }
+  const c = visibleCentre(scene.subject, placementOf(scene, subject, w, h), box)
+  const centre = { x: c.x / w, y: c.y / h }
+  const ramp = (a: number, b: number) => {
+    const t = clamp((peak - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+  }
+  // A lamp or sun inside the picture is behind the subject; an evenly lit scene is lit from the side and above,
+  // just far enough back that the shadow falls on the ground in front, where it can be seen.
+  const behind = ramp(1.6, 2.7)
+  const sure = 0.35 + 0.65 * ramp(1.1, 1.6)
+  const above = Math.min(at.y, centre.y - 0.1)
+  // Straight above, the shadow would hide under the subject.
+  const aside = (at.x - centre.x) * sure
+  const side = Math.max(Math.abs(aside), 0.28 * (1 - behind)) * (aside < 0 ? -1 : 1)
+  return {
+    strength: 100,
+    x: round2(centre.x + side),
+    y: round2(clamp((centre.y - 0.55) * (1 - behind) + above * behind, 0.04, 0.9)),
+    depth: Math.round(-15 - 45 * behind),
+    softness: Math.round(35 - 20 * ramp(1.4, 3)),
+    shadow: 90,
+    reflection: 0,
+  }
+}
+const round2 = (v: number) => Math.round(v * 100) / 100

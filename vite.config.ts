@@ -10,6 +10,7 @@ const abs = (p: string) => fileURLToPath(new URL(p, import.meta.url)).replaceAll
 function mockEngines(): Plugin {
   const swaps: Record<string, string> = {
     [abs('./src/services/background-removal/engine.ts')]: abs('./src/test/mocks/bg-engine.ts'),
+    [abs('./src/services/depth/engine.ts')]: abs('./src/test/mocks/depth-engine.ts'),
     [abs('./src/services/upscaling/engine.ts')]: abs('./src/test/mocks/upscale-engine.ts'),
   }
   return {

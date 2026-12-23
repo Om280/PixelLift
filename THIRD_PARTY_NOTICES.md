@@ -21,6 +21,12 @@ downloaded from Hugging Face at runtime. The ESRGAN-Slim weights are copied out 
   - Copyright (c) 2026 Studio Ludens V.O.F.
 - Paper: Zheng et al., "Bilateral Reference for High-Resolution Dichotomous Image Segmentation", CAAI AIR 2024.
 
+### Depth Anything V2 Small (ONNX): depth for Relight
+- Source: https://huggingface.co/onnx-community/depth-anything-v2-small (revision `4472b7362082ad9968fee890ca0f1e5aca36b93d`, `onnx/model_uint8.onnx`)
+- Derived from: https://huggingface.co/depth-anything/Depth-Anything-V2-Small (code: https://github.com/DepthAnything/Depth-Anything-V2)
+- License: Apache-2.0 (the Small model only; the larger ones are non-commercial and are not used)
+- Paper: Yang et al., "Depth Anything V2", NeurIPS 2024.
+
 ### ESRGAN-Slim (2×, 3×, 4×): super-resolution
 - Source: `@upscalerjs/esrgan-slim` 1.0.0, https://upscalerjs.com/models/available/upscaling/esrgan-slim/
 - License: MIT, Copyright (c) 2022 Kevin Scott (see `node_modules/@upscalerjs/esrgan-slim/LICENSE`)

@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
-import { ArrowRight, Columns2, FlipHorizontal2, ImagePlus, Package, Plus, Replace, RotateCw, Trash2, Wand2, X } from 'lucide-react'
+import { ArrowRight, Columns2, FlipHorizontal2, ImagePlus, Package, Plus, Replace, RotateCw, Sun, Trash2, Wand2, X } from 'lucide-react'
 import { motion } from 'motion/react'
 import { ExportControls } from '../../components/ExportControls'
 import { stagger } from '../../components/motion'
-import { ErrorNote, Meta, Note } from '../../components/ui'
-import { NEUTRAL_ADJUSTMENTS, autoHarmonize } from '../../services/compositing'
-import type { Adjustments, Scene } from '../../services/compositing/types'
+import { ErrorNote, Meta, Note, Progress } from '../../components/ui'
+import { NEUTRAL_ADJUSTMENTS, autoHarmonize, cutOffBelow } from '../../services/compositing'
+import type { Adjustments, RelightSettings, Scene } from '../../services/compositing/types'
+import { DEPTH_DOWNLOAD_MB } from '../../services/depth'
 import { downloadBlob } from '../../services/image-processing/canvas'
 import { ACCEPT_ATTR, formatBytes, formatDims, makeFilename } from '../../utils/files'
 import { MAX_OUTPUT_PIXELS } from '../../utils/upscale-limits'
@@ -15,6 +16,7 @@ import { normalizeDeg, rotateAbout, subjectBox } from './gestures'
 import {
   flipBackground,
   patchBackground,
+  patchRelight,
   patchSubject,
   productShot,
   rotateBackground,
@@ -25,6 +27,7 @@ import {
   type Asset,
   type Doc,
 } from './scene'
+import type { RelightProgress } from './relight'
 import type { EditStore, Snapshot } from './store'
 
 const SWATCHES = [
@@ -56,6 +59,15 @@ const ADJUSTMENTS: { key: keyof Adjustments; label: string; min: number }[] = [
 ]
 const signed = (v: number) => (v > 0 ? `+${v}` : String(v))
 
+type RelightSlider = Exclude<keyof RelightSettings, 'x' | 'y'>
+const RELIGHT: { key: RelightSlider; name: string; label: string; min?: number; reset: number; format?: (v: number) => string }[] = [
+  { key: 'strength', name: 'strength', label: 'Strength', reset: 100 },
+  { key: 'depth', name: 'depth', label: 'Behind / front', min: -100, reset: -15, format: signed },
+  { key: 'softness', name: 'softness', label: 'Softness', reset: 35 },
+  { key: 'shadow', name: 'shadow', label: 'Cast shadow', reset: 90 },
+  { key: 'reflection', name: 'reflection', label: 'Reflection', reset: 0 },
+]
+
 interface Props {
   store: EditStore
   snap: Snapshot
@@ -63,12 +75,15 @@ interface Props {
   onCompare: (on: boolean) => void
   onPick: (layer: 'subject' | 'background', f: File) => void
   onClose: () => void
+  onRelight: () => void
+  relighting: RelightProgress | null
+  relightError: string | null
   loading: boolean
   error: string | null
   onSendToUpscaler: (blob: Blob, name: string) => void
 }
 
-export function Panel({ store, snap, compare, onCompare, onPick, onClose, loading, error, onSendToUpscaler }: Props) {
+export function Panel({ store, snap, compare, onCompare, onPick, onClose, onRelight, relighting, relightError, loading, error, onSendToUpscaler }: Props) {
   const doc = snap.doc!
   const { scene, subject, background } = doc
   const bg = scene.background
@@ -101,6 +116,8 @@ export function Panel({ store, snap, compare, onCompare, onPick, onClose, loadin
     return next
   }
   const { outline, shadow } = scene.subject
+  const { relight } = scene
+  const noGround = !!subject && cutOffBelow(subject.bounds)
   const effect = <K extends 'outline' | 'shadow'>(d: Doc, key: K, p: Partial<Scene['subject'][K]>) => patchSubject(d, { [key]: { ...d.scene.subject[key], ...p } })
 
   const transparent = bg.kind === 'none' || (bgIsImage && background.hasAlpha)
@@ -195,30 +212,63 @@ export function Panel({ store, snap, compare, onCompare, onPick, onClose, loadin
       </Fold>
 
       <Fold title="Harmonize" id="harmonize" defaultOpen={!!subject}>
+        <button type="button" className="btn btn-primary mb-2 w-full" disabled={!!(blocked ?? ownPhoto) || !!relighting || loading} onClick={onRelight} data-testid="relight">
+          <Sun size={14} /> {relight ? 'Find the light again' : 'Relight'}
+        </button>
         <div className="flex gap-2">
           <button
             type="button"
-            className="btn btn-primary flex-1"
+            className="btn flex-1"
             disabled={!!(blocked ?? ownPhoto)}
             onClick={() =>
               store.edit((d) => {
                 const auto = autoHarmonize(d.scene, toAssets(d))
-                return patchSubject({ ...d, scene: { ...d.scene, harmonize: auto.harmonize } }, { shadow: auto.shadow })
+                return patchSubject({ ...d, scene: { ...d.scene, harmonize: auto.harmonize, relight: null } }, { shadow: auto.shadow })
               })
             }
+            title="Colours only, instantly, with no download"
             data-testid="auto-harmonize"
           >
-            <Wand2 size={14} /> Auto harmonize
+            <Wand2 size={14} /> Match colours
           </button>
           <button type="button" className={`btn ${compare ? 'border-accent-400 text-accent-400' : ''}`} aria-pressed={compare} disabled={!!blocked} onClick={() => onCompare(!compare)} data-testid="edit-compare" title="Compare before and after">
             <Columns2 size={14} /> Before/After
           </button>
         </div>
+        {relighting && !loading && (
+          <div className="mt-3">
+            <Progress label={relighting.label} value={relighting.value} />
+          </div>
+        )}
+        {relightError && (
+          <div className="mt-3">
+            <ErrorNote>{relightError}</ErrorNote>
+          </div>
+        )}
+        {relight ? (
+          <div className="my-3 space-y-1">
+            {RELIGHT.map((r) => (
+              <Slider key={r.key} store={store} label={r.label} name={`relight-${r.name}`} min={r.min} reset={r.reset} format={r.format} disabled={!subject || (noGround && (r.key === 'shadow' || r.key === 'reflection'))} value={relight[r.key]} apply={(d, v) => patchRelight(d, { [r.key]: v })} />
+            ))}
+            <button type="button" className="btn btn-ghost -ml-2 h-7 px-2 text-[12px]" onClick={() => store.edit((d) => ({ ...d, scene: { ...d.scene, relight: null } }))} data-testid="relight-off">
+              <X size={13} /> Remove relighting
+            </button>
+          </div>
+        ) : (
         <div className="my-3 space-y-1">
           <Slider store={store} label="Colour match" name="color-match" disabled={!!blocked} value={scene.harmonize.strength} apply={(d, strength) => ({ ...d, scene: { ...d.scene, harmonize: { ...d.scene.harmonize, strength } } })} />
           <Slider store={store} label="Light wrap" name="light-wrap" disabled={!!blocked} value={scene.harmonize.lightWrap} apply={(d, lightWrap) => ({ ...d, scene: { ...d.scene, harmonize: { ...d.scene.harmonize, lightWrap } } })} />
         </div>
-        <Note>{blocked ?? ownPhoto ?? 'Automatic colour matching, not AI. It fits the subject to the background’s light and colour.'}</Note>
+        )}
+        <Note>
+          {blocked ??
+            ownPhoto ??
+            (relight
+              ? noGround
+                ? 'Drag the sun on the canvas to move the light. The photo cuts this subject off at the bottom, so it casts no shadow on the ground.'
+                : 'Drag the sun on the canvas to move the light.'
+              : `Relight finds the light in the background, then shades the subject and casts its shadow. It runs an AI depth model on this device (${DEPTH_DOWNLOAD_MB} MB download, once). Match colours needs no download.`)}
+        </Note>
       </Fold>
 
       <Fold title="Adjust" id="adjust" defaultOpen={!subject && bgIsImage}>
