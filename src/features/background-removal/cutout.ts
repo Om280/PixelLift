@@ -1,7 +1,7 @@
 // Glue between the remover UI and the two removal methods (instant colour-based, AI).
 import { applyCutout, analyzeBackground, removeSolidBackground } from '../../services/instant-removal'
 import type { AlphaMask, BackgroundAnalysis, RGB } from '../../services/instant-removal/types'
-import type { CutoutResult } from '../../services/background-removal'
+import type { AiModel, CutoutResult } from '../../services/background-removal'
 import { blobToImageData, imageDataToBlob } from '../../services/image-processing/canvas'
 
 export type Method = 'auto' | 'instant' | 'ai'
@@ -15,7 +15,7 @@ interface Base {
   edited?: boolean
 }
 export type Cutout =
-  | (Base & { method: 'ai'; provider: CutoutResult['provider']; threads: number })
+  | (Base & { method: 'ai'; model: AiModel; provider: CutoutResult['provider']; threads: number })
   | (Base & { method: 'instant'; trustworthy: boolean; bgColor: RGB; tolerance: number; feather: number })
 
 const sourceCache = new WeakMap<Blob, Promise<ImageData>>()
@@ -50,6 +50,15 @@ export async function runInstant(blob: Blob, bgColor: RGB, tolerance: number, fe
     tolerance,
     feather,
   }
+}
+
+/** True when nothing visible is left: the AI found no subject (bg0 only checks for this on WebGPU). */
+export async function isEmptyCutout(blob: Blob): Promise<boolean> {
+  const bmp = await createImageBitmap(blob, { resizeWidth: 64, resizeHeight: 64, resizeQuality: 'medium' })
+  const ctx = new OffscreenCanvas(64, 64).getContext('2d')!
+  ctx.drawImage(bmp, 0, 0)
+  bmp.close()
+  return !ctx.getImageData(0, 0, 64, 64).data.some((v, i) => i % 4 === 3 && v > 8)
 }
 
 /** Current alpha of a cutout, for the touch-up editor. */

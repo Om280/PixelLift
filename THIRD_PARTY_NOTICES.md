@@ -1,13 +1,19 @@
 # Third-party notices
 
 PixelLift uses the open-source libraries and pretrained models listed below. Each keeps its own
-license. Model weights are **not** stored in this repository. The background-removal model is
+license. Model weights are **not** stored in this repository. The background-removal models are
 downloaded from Hugging Face at runtime. The ESRGAN-Slim weights are copied out of the
 `@upscalerjs/esrgan-slim` npm package at build time.
 
 ## Models
 
-### BiRefNet-lite 512 (ONNX): background removal
+### U²-Net-p (ONNX): background removal, "Fast"
+- Source: https://huggingface.co/BritishWerewolf/U-2-Netp (revision `7112208dbac3a3642496c8d54e2f0f9bb3dc1dc8`, `onnx/model.onnx`)
+- Derived from: https://github.com/xuebinqin/U-2-Net
+- License: Apache-2.0
+- Paper: Qin et al., "U²-Net: Going Deeper with Nested U-Structure for Salient Object Detection", Pattern Recognition 2020.
+
+### BiRefNet-lite 512 (ONNX): background removal, "Best"
 - Source: https://huggingface.co/studioludens/birefnet-lite-512 (revision `4a3c40c36c94093cc1e724d9ea428b8fa4b57dc7`, pinned by `@bg0/browser` 0.1.1)
 - Derived from: ZhengPeng7/BiRefNet_lite (https://huggingface.co/ZhengPeng7/BiRefNet_lite, code: https://github.com/ZhengPeng7/BiRefNet)
 - License: MIT

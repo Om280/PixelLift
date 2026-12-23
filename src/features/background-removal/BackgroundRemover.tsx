@@ -12,14 +12,17 @@ import { useObjectUrl } from '../../hooks/useObjectUrl'
 import {
   describeRemovalError,
   isCancelled,
+  AI_MODELS,
+  preloadModel,
   removeImageBackground,
+  type AiModel,
   type RemovalProgress,
 } from '../../services/background-removal'
 import { DEFAULT_FEATHER, DEFAULT_TOLERANCE } from '../../services/instant-removal'
 import type { AlphaMask, BackgroundAnalysis } from '../../services/instant-removal/types'
 import { TouchUpEditor } from '../touch-up/TouchUpEditor'
 import { ProcessorPicker } from './ProcessorPicker'
-import { analyze, applyEditedAlpha, cutoutAlpha, runInstant, sourcePixels, type Cutout, type Method } from './cutout'
+import { analyze, applyEditedAlpha, cutoutAlpha, isEmptyCutout, runInstant, sourcePixels, type Cutout, type Method } from './cutout'
 import { downloadBlob, exportImage, type Backdrop } from '../../services/image-processing/canvas'
 import { ACCEPT_ATTR, formatBytes, formatDims, makeFilename, validateFile, ImageInputError } from '../../utils/files'
 
@@ -40,15 +43,26 @@ const METHODS: { id: Method; label: string }[] = [
   { id: 'ai', label: 'AI' },
 ]
 
+const MODEL_KEY = 'pixellift:ai-model'
+function savedModel(): AiModel {
+  try {
+    return localStorage.getItem(MODEL_KEY) === 'best' ? 'best' : 'fast'
+  } catch {
+    return 'fast' // storage blocked
+  }
+}
+
 interface Props {
   active: boolean
   onSendToUpscaler: (blob: Blob, name: string) => void
+  onSendToEditor: (cutout: Blob, original: Blob, name: string) => void
 }
 
-export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
+export function BackgroundRemover({ active, onSendToUpscaler, onSendToEditor }: Props) {
   const src = useImageSource()
   const [result, setResult] = useState<Cutout | null>(null)
   const [method, setMethod] = useState<Method>('auto')
+  const [aiModel, setAiModel] = useState<AiModel>(savedModel)
   const [analysis, setAnalysis] = useState<BackgroundAnalysis | null>(null)
   const [fallbackNote, setFallbackNote] = useState<string | null>(null)
   const [editing, setEditing] = useState<{ source: ImageData; alpha: AlphaMask } | null>(null)
@@ -96,12 +110,28 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
 
   const useInstant = method === 'instant' || (method === 'auto' && !!analysis?.simple)
 
-  const runAi = async (blob: Blob) => {
+  // This photo needs AI: fetch the small model now, while the user looks at it. Best (~190 MB) always waits for a click.
+  const needsAi = method === 'ai' || (method === 'auto' && analysis?.simple === false)
+  useEffect(() => {
+    if (sourceBlob && needsAi && aiModel === 'fast') void preloadModel('fast')
+  }, [sourceBlob, needsAi, aiModel])
+
+  const chooseModel = (m: AiModel) => {
+    setAiModel(m)
+    try {
+      localStorage.setItem(MODEL_KEY, m)
+    } catch {
+      // Storage blocked: the choice lasts for this page only.
+    }
+  }
+
+  const runAi = async (blob: Blob, model = aiModel) => {
     const ac = new AbortController()
     abortRef.current = ac
     setStatus({ kind: 'running' })
     try {
-      const r = await removeImageBackground(blob, (p) => setStatus({ kind: 'running', progress: p }), ac.signal)
+      const r = await removeImageBackground(blob, (p) => setStatus({ kind: 'running', progress: p }), ac.signal, model)
+      if (await isEmptyCutout(r.blob)) throw new Error(`${AI_MODELS[model].label} AI found no clear subject in this image.`)
       setResult({ ...r, method: 'ai' })
       setStatus({ kind: 'idle' })
     } catch (e) {
@@ -157,11 +187,12 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
     return (
       <DropZone
         title="Lift the subject. Leave the background."
-        description="Simple backdrops are removed instantly. Anything else goes to BiRefNet, an AI model that runs on this device."
+        description="Simple backdrops are removed instantly. Anything else goes to an AI model that runs on this device."
         onFile={openFile}
         busy={src.loading}
         error={src.error}
         testId="bg-dropzone"
+        footnote="Your image is processed on this device and never uploaded. When a photo needs AI, the model downloads once and is then cached by your browser."
       />
     )
   }
@@ -247,7 +278,7 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
             <div className="mt-2" data-testid="method-note">
               <Note warn={method === 'instant' && analysis !== null && !analysis.simple}>
                 {method === 'ai'
-                  ? 'BiRefNet AI model, on this device. Best for people, hair and busy scenes.'
+                  ? 'AI model, on this device. Best for people, hair and busy scenes.'
                   : !analysis
                     ? 'Checking the backdrop…'
                     : method === 'instant'
@@ -260,11 +291,30 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
               </Note>
             </div>
           </div>
-          {!useInstant && <ProcessorPicker disabled={running} result={result?.method === 'ai' ? result : null} />}
+          {!useInstant && (
+            <div className="mb-4">
+              <div className="mb-2 text-[12px] text-ink-300">AI model</div>
+              <div className="seg" role="group" aria-label="AI model">
+                {(['fast', 'best'] as const).map((m) => (
+                  <button key={m} type="button" aria-pressed={aiModel === m} disabled={running} onClick={() => chooseModel(m)} data-testid={`model-${m}`}>
+                    {AI_MODELS[m].label}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2" data-testid="model-note">
+                <Note>
+                  {aiModel === 'fast'
+                    ? 'U²-Net-p: under 10 MB to download, once. Quick and good on most photos; can thin out dark clothing or fur.'
+                    : 'BiRefNet: the cleanest edges. Downloads up to ~190 MB once, then stays on this device.'}
+                </Note>
+              </div>
+            </div>
+          )}
+          {!useInstant && aiModel === 'best' && <ProcessorPicker disabled={running} result={result?.method === 'ai' && result.model === 'best' ? result : null} />}
           <Swap k={running ? 'running' : 'idle'}>
           {running ? (
             <div className="space-y-3">
-              <RemovalStatus progress={status.progress} />
+              <RemovalStatus progress={status.progress} model={aiModel} />
               <button type="button" className="btn w-full" onClick={() => abortRef.current?.abort()}>
                 Cancel
               </button>
@@ -281,6 +331,7 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
                   rows={[
                     ['Output', `${formatDims(result.width, result.height)} PNG`],
                     ['Size', formatBytes(result.blob.size)],
+                    ...(result.method === 'ai' ? ([['Model', `${AI_MODELS[result.model].label} · ${AI_MODELS[result.model].name}`]] as [string, string][]) : []),
                     [
                       'Ran on',
                       result.method === 'instant'
@@ -295,8 +346,22 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
                 />
               ) : (
                 !useInstant && (
-                  <Note>First AI run downloads the BiRefNet model (up to ~190 MB) from Hugging Face; it is cached for next time. Your image is not sent anywhere.</Note>
+                  <Note>The model comes from Hugging Face the first time and is cached. Your image is not sent anywhere.</Note>
                 )
+              )}
+              {result?.method === 'ai' && result.model === 'fast' && (
+                <button
+                  type="button"
+                  className="btn w-full"
+                  disabled={!!editing}
+                  data-testid="use-best"
+                  onClick={() => {
+                    chooseModel('best')
+                    if (src.source) void runAi(src.source.blob, 'best')
+                  }}
+                >
+                  <Sparkles size={14} /> Improve with Best AI
+                </button>
               )}
               {result?.method === 'instant' && (
                 <InstantTuning key={result.edited ? 'edited' : 'live'} result={result} onChange={tune} onUseAi={() => run('ai')} disabled={!!editing} />
@@ -410,6 +475,14 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
             <Section title="Next">
               <button
                 type="button"
+                className="group btn mb-2 w-full justify-between border-accent-500/60 text-accent-400 hover:text-accent-400"
+                onClick={() => onSendToEditor(result.blob, s.blob, s.name)}
+                data-testid="send-to-editor"
+              >
+                Edit this cutout <ArrowRight size={14} className="transition-transform duration-300 ease-out group-hover:translate-x-1" />
+              </button>
+              <button
+                type="button"
                 className="group btn w-full justify-between border-accent-500/60 text-accent-400 hover:text-accent-400"
                 onClick={() => onSendToUpscaler(result.blob, makeFilename(s.name, 'cutout', 'image/png'))}
                 data-testid="send-to-upscaler"
@@ -417,7 +490,7 @@ export function BackgroundRemover({ active, onSendToUpscaler }: Props) {
                 Upscale this cutout <ArrowRight size={14} className="transition-transform duration-300 ease-out group-hover:translate-x-1" />
               </button>
               <div className="mt-2">
-                <Note>Sends the transparent PNG straight to the upscaler. Transparency is preserved.</Note>
+                <Note>Edit places it on a new background; the upscaler enlarges it. Transparency is preserved in both.</Note>
               </div>
             </Section>
 
@@ -487,14 +560,14 @@ function Slider(p: { label: string; value: number; min: number; max: number; ste
   )
 }
 
-function RemovalStatus({ progress }: { progress?: RemovalProgress }) {
+function RemovalStatus({ progress, model }: { progress?: RemovalProgress; model: AiModel }) {
   if (!progress) return <Progress label="Starting…" />
   if (progress.stage === 'downloading')
     return (
       <Progress
         label={progress.message.replace('…', '')}
         value={progress.progress}
-        detail="Downloading the AI model (one time, up to ~190 MB). Your image stays on this device."
+        detail={`Downloading the ${AI_MODELS[model].label} AI model (one time, ${model === 'best' ? 'up to ~190 MB' : 'under 10 MB'}). Your image stays on this device.`}
       />
     )
   // bg0 reports fixed checkpoints during inference, not continuous progress, so don't fake a bar.

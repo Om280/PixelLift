@@ -1,4 +1,4 @@
-// Opt-in: executes the real BiRefNet and ESRGAN-Slim models. Run with `npm run test:real`.
+// Opt-in: executes the real U²-Net-p, BiRefNet and ESRGAN-Slim models on the production build. Run with `npm run test:real`.
 // The first run downloads the background-removal model (up to ~190 MB) into this browser profile.
 import { expect, test } from '@playwright/test'
 import { panel, samplePixels, upload } from './helpers'
@@ -9,6 +9,7 @@ test('real models: remove background, then AI-upscale the cutout 2× with alpha 
   await upload(page, 'remove', 'vase.jpg')
   const rm = panel(page, 'remove')
   await rm.getByTestId('method-ai').click()
+  await rm.getByTestId('model-best').click()
   await rm.getByTestId('processor-cpu').click()
   await rm.getByTestId('remove-bg').click()
   await expect(rm.getByTestId('after-image')).toBeVisible({ timeout: 12 * 60_000 })
@@ -45,4 +46,21 @@ test('real models: remove background, then AI-upscale the cutout 2× with alpha 
   expect(r).toBeGreaterThan(b + 60)
   await page.waitForTimeout(1500)
   await page.screenshot({ path: 'docs/screenshot-upscale.png' })
+})
+
+test('real Fast model: removes the background of a photo with alpha intact', async ({ page }) => {
+  page.on('console', (m) => m.type() === 'error' && console.log('[browser]', m.text()))
+  await page.goto('/app')
+  await upload(page, 'remove', 'vase.jpg')
+  const rm = panel(page, 'remove')
+  await rm.getByTestId('method-ai').click()
+  await rm.getByTestId('model-fast').click()
+  await rm.getByTestId('remove-bg').click()
+  await expect(rm.getByText('Fast · U²-Net-p')).toBeVisible({ timeout: 3 * 60_000 })
+  console.log('fast removal (first run):', await rm.locator('dl').nth(1).innerText())
+  const cut = await samplePixels(rm.getByTestId('after-image'), [[4, 4], [240, 200], [470, 350]])
+  expect(cut).toMatchObject({ width: 480, height: 360, type: 'image/png' })
+  expect(cut.pixels[0][3]).toBeLessThan(10)
+  expect(cut.pixels[2][3]).toBeLessThan(10)
+  expect(cut.pixels[1][3]).toBeGreaterThan(245)
 })

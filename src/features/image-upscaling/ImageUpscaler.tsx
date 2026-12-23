@@ -18,6 +18,8 @@ export interface Handoff {
   id: number
   blob: Blob
   name: string
+  /** Tool it came from, as shown to the user. */
+  from: string
 }
 
 type Status =
@@ -45,11 +47,11 @@ export function ImageUpscaler({ active, handoff }: { active: boolean; handoff: H
   const running = status.kind === 'running'
 
   const openFile = useCallback(
-    async (file: Blob, name: string, fromCutout = false) => {
+    async (file: Blob, name: string, sentFrom?: string) => {
       abortRef.current?.abort()
       setResult(null)
       setStatus({ kind: 'idle' })
-      const loaded = await src.load(file, name, { fromCutout })
+      const loaded = await src.load(file, name, { sentFrom })
       if (loaded) {
         // Pick the largest default ≤ 2× that fits the memory limit.
         const firstOk = SCALES.find((sc) => checkScale(loaded.width, loaded.height, sc).ok)
@@ -61,10 +63,10 @@ export function ImageUpscaler({ active, handoff }: { active: boolean; handoff: H
   const onPick = useCallback((f: File) => void openFile(f, f.name), [openFile])
   usePasteImage(active, onPick)
 
-  // Cutout handed over from the background remover.
+  // Image handed over from another tool.
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- async decode of an incoming cutout
-    if (handoff) void openFile(handoff.blob, handoff.name, true)
+    if (handoff) void openFile(handoff.blob, handoff.name, handoff.from)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to a new handoff id
   }, [handoff?.id])
 
@@ -146,9 +148,9 @@ export function ImageUpscaler({ active, handoff }: { active: boolean; handoff: H
             </div>
           }
         >
-          {s.fromCutout && (
+          {s.sentFrom && (
             <p className="mb-2 inline-flex items-center gap-1.5 rounded-[3px] bg-accent-900/60 px-1.5 py-0.5 text-[11px] text-accent-400" data-testid="from-cutout">
-              <Scissors size={11} /> From background remover
+              <Scissors size={11} /> From {s.sentFrom}
             </p>
           )}
           <p className="mb-2 truncate text-[12.5px] text-ink-100" title={s.name}>

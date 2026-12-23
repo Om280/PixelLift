@@ -35,7 +35,12 @@ export default defineConfig(({ mode }) => ({
   preview: { headers: isolation },
   optimizeDeps: { exclude: ['@huggingface/transformers'] },
   // The lazy model chunks (transformers.js, TensorFlow.js) are large by nature and load on demand.
-  build: { chunkSizeWarningLimit: 1200 },
+  build: {
+    chunkSizeWarningLimit: 1200,
+    // ONNX Runtime starts a worker from the transformers chunk. If that chunk imports the app entry, React
+    // starts inside the worker and CPU inference dies. scripts/check-build.mjs guards this.
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'vite-preload', test: /vite[\\/]preload-helper/ }] } } },
+  },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],

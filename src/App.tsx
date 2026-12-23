@@ -1,28 +1,44 @@
-import { useCallback, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useRef, useState } from 'react'
 import { Info, Lock } from 'lucide-react'
 import { MotionConfig, motion } from 'motion/react'
 import { BackgroundRemover } from './features/background-removal/BackgroundRemover'
 import { ImageUpscaler, type Handoff } from './features/image-upscaling/ImageUpscaler'
+import type { EditHandoff } from './features/edit/types'
 import { AboutDialog } from './components/AboutDialog'
 import { Cursor } from './components/Cursor'
 import { EraserTrail } from './components/EraserTrail'
 import { spring } from './components/motion'
 
-type Tool = 'remove' | 'upscale'
-const TOOLS: { id: Tool; label: string }[] = [
-  { id: 'remove', label: 'Background Remover' },
-  { id: 'upscale', label: 'Image Upscaler' },
+const EditTool = lazy(() => import('./features/edit/EditTool').then((m) => ({ default: m.EditTool })))
+
+type Tool = 'remove' | 'edit' | 'upscale'
+const TOOLS: { id: Tool; label: string; short: string }[] = [
+  { id: 'remove', label: 'Background Remover', short: 'Remove' },
+  { id: 'edit', label: 'Edit', short: 'Edit' },
+  { id: 'upscale', label: 'Image Upscaler', short: 'Upscale' },
 ]
 
 export default function App() {
-  const [tool, setTool] = useState<Tool>(() => (new URLSearchParams(location.search).get('tool') === 'upscale' ? 'upscale' : 'remove'))
+  const [tool, setTool] = useState<Tool>(() => TOOLS.find((t) => t.id === new URLSearchParams(location.search).get('tool'))?.id ?? 'remove')
   const [handoff, setHandoff] = useState<Handoff | null>(null)
   const about = useRef<HTMLDialogElement>(null)
 
-  const sendToUpscaler = useCallback((blob: Blob, name: string) => {
-    setHandoff({ id: Date.now(), blob, name })
+  const sendToUpscaler = useCallback((blob: Blob, name: string, from: string) => {
+    setHandoff({ id: Date.now(), blob, name, from })
     setTool('upscale')
   }, [])
+
+  const fromRemover = useCallback((b: Blob, n: string) => sendToUpscaler(b, n, 'background remover'), [sendToUpscaler])
+  const fromEditor = useCallback((b: Blob, n: string) => sendToUpscaler(b, n, 'Edit'), [sendToUpscaler])
+
+  const [editHandoff, setEditHandoff] = useState<EditHandoff | null>(null)
+  const sendToEditor = useCallback((cutout: Blob, original: Blob, name: string) => {
+    setEditHandoff({ id: Date.now(), cutout, original, name })
+    setTool('edit')
+  }, [])
+  // Load the editor on first visit, then keep it mounted like the others.
+  const [editOpened, setEditOpened] = useState(tool === 'edit')
+  if (tool === 'edit' && !editOpened) setEditOpened(true)
 
   return (
     <MotionConfig reducedMotion="user" transition={spring}>
@@ -38,6 +54,7 @@ export default function App() {
             <button
               key={t.id}
               role="tab"
+              aria-label={t.label}
               id={`tab-${t.id}`}
               aria-selected={tool === t.id}
               aria-controls={`panel-${t.id}`}
@@ -46,7 +63,8 @@ export default function App() {
                 tool === t.id ? 'text-ink-100' : 'text-ink-400 hover:text-ink-100'
               }`}
             >
-              {t.label}
+              <span className="sm:hidden">{t.short}</span>
+              <span className="hidden sm:inline">{t.label}</span>
               {tool === t.id && (
                 <motion.span layoutId="tab-indicator" transition={spring} className="absolute inset-x-2.5 -bottom-px h-[2px] bg-accent-500 sm:inset-x-3.5" />
               )}
@@ -64,10 +82,13 @@ export default function App() {
         </div>
       </header>
 
-      {/* Both tools stay mounted so switching never discards work. */}
+      {/* All tools stay mounted so switching never discards work. */}
       <main className="min-h-0 flex-1">
         <Panel id="remove" active={tool === 'remove'}>
-          <BackgroundRemover active={tool === 'remove'} onSendToUpscaler={sendToUpscaler} />
+          <BackgroundRemover active={tool === 'remove'} onSendToUpscaler={fromRemover} onSendToEditor={sendToEditor} />
+        </Panel>
+        <Panel id="edit" active={tool === 'edit'}>
+          <Suspense fallback={null}>{editOpened && <EditTool active={tool === 'edit'} handoff={editHandoff} onSendToUpscaler={fromEditor} />}</Suspense>
         </Panel>
         <Panel id="upscale" active={tool === 'upscale'}>
           <ImageUpscaler active={tool === 'upscale'} handoff={handoff} />

@@ -8,7 +8,9 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL: 'http://localhost:5175', channel: 'msedge', viewport: { width: 1440, height: 900 } },
   webServer: {
-    command: 'npx vite --port 5175 --strictPort --bypass-lock',
+    // The production build, not the dev server: worker and chunk problems only show up there.
+    command: 'npm run build && npx vite preview --port 5175 --strictPort',
+    timeout: 120_000,
     url: 'http://localhost:5175',
     reuseExistingServer: false,
   },

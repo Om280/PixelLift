@@ -1,36 +1,30 @@
-// E2E-only stand-in for @bg0/browser: draws a centred ellipse mask, no model download.
-export type RemovalProgress = { stage: 'preparing' | 'downloading' | 'processing' | 'finishing'; progress: number; message: string }
-export type BackgroundRemovalResult = { blob: Blob; width: number; height: number; provider: 'webgpu' | 'wasm'; quality: 'fast' | 'quality'; durationMs: number }
-export class BackgroundRemovalError extends Error {
-  readonly code: string
-  constructor(code: string, message: string) {
-    super(message)
-    this.code = code
-  }
-}
-export const getBrowserCapabilities = () => ({ webgpu: false, wasm: true })
-export type Processor = 'auto' | 'gpu' | 'cpu'
-export type ProcessorInfo = { webgpu: boolean; gpuFailedBefore: boolean; active: Processor | null; cpuThreads: number }
-let pref: Processor = 'auto'
-let active: Processor | null = null
-export const getProcessorPref = () => pref
-export const setProcessorPref = (p: Processor) => void (pref = p)
-export const getProcessorInfo = (): ProcessorInfo => ({ webgpu: false, gpuFailedBefore: false, active, cpuThreads: 1 })
+// E2E-only stand-in for the AI engine: draws a centred ellipse mask, no model download.
+// Counts what the app asked for on `window.__pixelliftAi`, which stays undefined until the engine is
+// first needed. `preload` counts model loads started (a run without a preload starts one too).
+import type { EngineResult } from '../../services/background-removal/engine'
+import { RemovalError } from '../../services/background-removal/errors'
+import type { AiModel, RemovalProgress } from '../../services/background-removal'
+import { lockProcessor } from '../../services/background-removal/processor'
+
+const counts = { preload: { fast: 0, best: 0 }, run: { fast: 0, best: 0 } }
+Object.assign(window, { __pixelliftAi: counts })
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-export async function removeBackground(
-  input: Blob,
-  options: { onProgress?: (p: RemovalProgress) => void; signal?: AbortSignal } = {},
-): Promise<BackgroundRemovalResult & { threads: number }> {
-  active ??= pref
-  const notify = options.onProgress ?? (() => {})
-  notify({ stage: 'downloading', progress: 0.3, message: 'Downloading local model…' })
+export async function load(model: AiModel, onFraction: (fraction: number) => void): Promise<void> {
+  counts.preload[model]++
+  if (model === 'best') lockProcessor()
+  onFraction(0.4)
   await delay(300)
-  notify({ stage: 'processing', progress: 0.7, message: 'Removing background…' })
+  onFraction(1)
+}
+
+export async function run(model: AiModel, source: Blob, onProgress: (p: RemovalProgress) => void, signal?: AbortSignal): Promise<EngineResult> {
+  counts.run[model]++
+  onProgress({ stage: 'processing', progress: 0.7, message: 'Removing background…' })
   await delay(300)
-  if (options.signal?.aborted) throw new BackgroundRemovalError('cancelled', 'Cancelled')
-  const bmp = await createImageBitmap(input)
+  if (signal?.aborted) throw new RemovalError('cancelled', 'Cancelled')
+  const bmp = await createImageBitmap(source)
   const c = document.createElement('canvas')
   c.width = bmp.width
   c.height = bmp.height
@@ -41,6 +35,6 @@ export async function removeBackground(
   ctx.drawImage(bmp, 0, 0)
   bmp.close()
   const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'))
-  notify({ stage: 'finishing', progress: 1, message: 'Background removed' })
-  return { blob, width: c.width, height: c.height, provider: 'wasm', threads: 1, quality: 'quality', durationMs: 600 }
+  onProgress({ stage: 'finishing', progress: 1, message: 'Background removed' })
+  return { blob, width: c.width, height: c.height, provider: 'wasm', threads: 1 }
 }

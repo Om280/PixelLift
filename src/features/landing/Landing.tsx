@@ -13,12 +13,14 @@ import {
 } from 'motion/react'
 import {
   ArrowRight,
+  Blend,
   Brush,
   Cpu,
   FileImage,
   Layers,
   LockKeyhole,
   Plus,
+  SlidersHorizontal,
   Zap,
 } from 'lucide-react'
 import HeroVisual from './HeroVisual'
@@ -123,8 +125,8 @@ function Hero() {
           </Rise>
         </h1>
         <Rise delay={0.3} className="lp-lede mt-7 max-w-[60ch]">
-          PixelLift cuts out subjects with BiRefNet and enlarges images 2× to 4× with ESRGAN, all on your own GPU or
-          CPU. No uploads, no account, no API key.
+          PixelLift cuts out subjects, blends them into new scenes and enlarges images 2× to 4× with AI, all on your own
+          device. No uploads, no account, no API key.
         </Rise>
         <Rise delay={0.4} className="mt-9 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
           <a href="/app" className="lp-btn lp-btn-primary">
@@ -159,6 +161,11 @@ const shots = [
     alt: 'PixelLift background remover: a vase photo split down the middle, original on the left and transparent cutout on the right, with processor, backdrop and export controls in a side panel.',
   },
   {
+    id: 'edit',
+    label: 'Edit',
+    alt: 'PixelLift Edit tool: the vase cutout placed on a sunset photo with its colours matched to the scene, and background, harmonize and adjustment controls in a side panel.',
+  },
+  {
     id: 'upscale',
     label: 'Image upscaler',
     alt: 'PixelLift image upscaler: the vase cutout enlarged 2× from 480 × 360 to 960 × 720 with transparency preserved, and scale and export options in a side panel.',
@@ -185,7 +192,7 @@ function Studio() {
             A full editor in a browser tab.
           </h2>
           <p className="lp-lede mx-auto mt-6 max-w-[56ch]">
-            Compare before and after with a split view, preview the cutout on any backdrop, then send it to the
+            Compare before and after with a split view, place the cutout in a new scene, then send it to the
             upscaler in one click. These are real screenshots of the app.
           </p>
         </div>
@@ -253,8 +260,8 @@ function Count({ to, decimals = 0 }: { to: number; decimals?: number }) {
 
 const stats: { value: ReactNode; unit: string; label: string }[] = [
   { value: <Count to={11.4} decimals={1} />, unit: 's', label: 'to upscale a 480 × 360 cutout 2× on the laptop GPU, over WebGL' },
-  { value: <Count to={10.7} decimals={1} />, unit: 's', label: 'to remove a background on four CPU threads, down from 24 s on one' },
-  { value: '~190', unit: 'MB', label: 'one-time model download, then cached by your browser for every later run' },
+  { value: <Count to={10.7} decimals={1} />, unit: 's', label: 'to remove a background with the Best model on four CPU threads, down from 24 s on one' },
+  { value: '~190', unit: 'MB', label: 'one-time download for the Best AI model. Fast needs under 10 MB, and plain backdrops need nothing.' },
   { value: '0', unit: 'uploads', label: 'Your images never leave the tab. There is no server to send them to.' },
 ]
 
@@ -297,7 +304,19 @@ const features = [
   {
     icon: Cpu,
     title: 'Your GPU, or every CPU core',
-    body: 'WebGPU when your graphics card supports it, multithreaded WebAssembly when it does not. You can pick either.',
+    body: 'WebGPU when your graphics card supports it, multithreaded WebAssembly when it does not. With the Best model you can pick either.',
+    wide: true,
+  },
+  {
+    icon: SlidersHorizontal,
+    title: 'A real editor, not just a cutout',
+    body: 'Move, scale and rotate the subject on a colour or photo. Blur the background, crop, adjust light and colour, add an outline or shadow.',
+    wide: true,
+  },
+  {
+    icon: Blend,
+    title: 'Harmonize',
+    body: 'One click matches the subject to its new scene with automatic colour matching, a soft edge glow and a shadow. Every part has a slider.',
     wide: true,
   },
   {
@@ -364,7 +383,11 @@ const faqs: { q: string; a: ReactNode }[] = [
   },
   {
     q: 'Why is there a download the first time?',
-    a: 'The AI background remover needs its model, about 190 MB, which downloads once the first time you run it and is then cached by your browser, so later runs start from disk. If your photo has a plain, even backdrop, instant mode skips the model entirely.',
+    a: 'The AI remover needs a model, which your browser downloads once and then caches. Fast is under 10 MB and starts loading when you drop a photo that needs it. Best gives cleaner edges, is up to about 190 MB, and only downloads if you choose it. A plain, even backdrop needs no model at all.',
+  },
+  {
+    q: 'Is Harmonize AI?',
+    a: 'No. It measures the colours of the scene and shifts the subject towards them, within limits. It does not change the direction of the light on your subject.',
   },
   {
     q: 'Does upscaling add real detail?',
@@ -378,7 +401,7 @@ const faqs: { q: string; a: ReactNode }[] = [
     q: 'Is it free?',
     a: (
       <>
-        Yes, and open source.{' '}
+        Yes.{' '}
         <a className="lp-link text-ink-100" href={REPO} target="_blank" rel="noreferrer">
           Read the code on GitHub
         </a>

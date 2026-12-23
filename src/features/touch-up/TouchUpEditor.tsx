@@ -370,6 +370,7 @@ export function TouchUpEditor({ source, alpha, onApply, onCancel }: TouchUpEdito
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      if (stageRef.current?.closest('[hidden]')) return // another tool's tab is in front
       // Leave keys to text fields and to modal dialogs (e.g. Esc closing About) open above the editor.
       if (isTextField(e.target) || (e.target instanceof Element && e.target.closest('dialog'))) return
       const mod = e.ctrlKey || e.metaKey

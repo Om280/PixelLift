@@ -8,7 +8,7 @@ const steps = [
   {
     n: '01',
     title: 'Remove the background',
-    body: 'Drop in a photo and BiRefNet separates the subject from everything behind it, down to soft edges. For plain studio backdrops, instant mode does it by colour with no model at all.',
+    body: 'Drop in a photo and an AI model separates the subject from everything behind it. For plain studio backdrops, instant mode does it by colour with no model at all.',
   },
   {
     n: '02',

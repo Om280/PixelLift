@@ -11,10 +11,12 @@ interface Props {
   busy?: boolean
   error?: string | null
   testId?: string
+  /** Reassurance line under the drop area. */
+  footnote?: string
 }
 
 /** Empty-state upload target: click, drag-and-drop or paste (paste is handled by the tool). */
-export function DropZone({ title, description, onFile, busy, error, testId }: Props) {
+export function DropZone({ title, description, onFile, busy, error, testId, footnote = 'Your image is processed on this device and never uploaded.' }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const zone = useRef<HTMLButtonElement>(null)
   const [over, setOver] = useState(false)
@@ -115,7 +117,7 @@ export function DropZone({ title, description, onFile, busy, error, testId }: Pr
 
         <motion.p variants={rise} className="mt-6 flex items-start gap-2 text-[12px] text-ink-400">
           <Lock size={13} className="mt-0.5 shrink-0" />
-          <span>Your image is processed on this device and never uploaded. The AI model is downloaded once and cached by your browser.</span>
+          <span>{footnote}</span>
         </motion.p>
       </motion.div>
     </div>

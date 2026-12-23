@@ -4,9 +4,9 @@ import type { Locator, Page } from '@playwright/test'
 
 export const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
 
-export const panel = (page: Page, tool: 'remove' | 'upscale') => page.locator(`#panel-${tool}`)
+export const panel = (page: Page, tool: 'remove' | 'edit' | 'upscale') => page.locator(`#panel-${tool}`)
 
-export async function upload(page: Page, tool: 'remove' | 'upscale', name: string) {
+export async function upload(page: Page, tool: 'remove' | 'edit' | 'upscale', name: string) {
   await panel(page, tool).locator('[data-testid=file-input]').setInputFiles(fixture(name))
 }
 

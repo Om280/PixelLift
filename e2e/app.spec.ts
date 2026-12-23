@@ -1,5 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { inspectDownload, panel, samplePixels, upload } from './helpers'
+
+const aiCalls = (page: Page) => page.evaluate(() => (window as unknown as { __pixelliftAi?: object }).__pixelliftAi)
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/app')
@@ -140,6 +142,7 @@ test('processor preference can be switched before the first run', async ({ page 
   await upload(page, 'remove', 'vase.jpg')
   const p = panel(page, 'remove')
   await p.getByTestId('method-ai').click()
+  await p.getByTestId('model-best').click()
   await expect(p.getByTestId('processor-auto')).toHaveAttribute('aria-pressed', 'true')
   await p.getByTestId('processor-cpu').click()
   await expect(p.getByTestId('processor-cpu')).toHaveAttribute('aria-pressed', 'true')
@@ -164,6 +167,7 @@ test('instant removal on a plain backdrop needs no model, and can hand off to th
   expect(cut.pixels[1][3]).toBe(255)
   expect(cut.pixels[2][3]).toBe(0)
   expect(modelRequests).toEqual([])
+  expect(await aiCalls(page)).toBeUndefined() // not even the AI code was loaded
 
   // Tolerance slider recomputes live.
   await p.getByTestId('tolerance').fill('5')
@@ -173,12 +177,16 @@ test('instant removal on a plain backdrop needs no model, and can hand off to th
   await expect(p.getByText('CPU · 1 thread')).toBeVisible()
 })
 
-test('busy backgrounds go to the AI automatically', async ({ page }) => {
+test('busy backgrounds go to the Fast AI, which preloads on drop; Best waits for a click', async ({ page }) => {
   await upload(page, 'remove', 'busy.png')
   const p = panel(page, 'remove')
   await expect(p.getByTestId('method-note')).toContainText('AI model will be used')
+  await expect.poll(() => aiCalls(page)).toMatchObject({ preload: { fast: 1, best: 0 }, run: { fast: 0, best: 0 } })
   await p.getByTestId('remove-bg').click()
-  await expect(p.getByText('CPU · 1 thread')).toBeVisible()
+  await expect(p.getByText('Fast · U²-Net-p')).toBeVisible()
+  await p.getByTestId('use-best').click()
+  await expect(p.getByText('Best · BiRefNet-lite')).toBeVisible()
+  expect(await aiCalls(page)).toMatchObject({ run: { fast: 1, best: 1 } })
 })
 
 test('touch-up brush erases part of the cutout and Apply updates the result', async ({ page }) => {

@@ -8,8 +8,8 @@ export interface SourceImage {
   width: number
   height: number
   size: number
-  /** Set when the image came from the background remover rather than an upload. */
-  fromCutout?: boolean
+  /** Tool that sent the image over, when it was not an upload. */
+  sentFrom?: string
 }
 
 /** Validates and decodes a user-supplied file. Errors are surfaced as a message string. */

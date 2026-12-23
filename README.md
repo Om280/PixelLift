@@ -1,11 +1,12 @@
 # PixelLift
 
-A local-first image studio for **background removal** and **AI upscaling** that runs entirely in your
-browser. Images are never uploaded. There are no accounts, no API keys and no server-side inference.
+A local-first image studio for **background removal**, **compositing** and **AI upscaling** that runs entirely in
+your browser. Images are never uploaded. There are no accounts, no API keys and no server-side inference.
 
 The site has two routes: a landing page at `/` (it loads no editor or ML code) and the studio at `/app`.
 
 ![Background remover](docs/screenshot-remove.png)
+![Edit tool with a harmonized cutout](docs/screenshot-edit.png)
 ![Upscaler with a transparent cutout](docs/screenshot-upscale.png)
 
 ## Features
@@ -18,12 +19,21 @@ The site has two routes: a landing page at `/` (it loads no editor or ML code) a
   says so. Instant results have live Tolerance and Edge-softness sliders and a "Use the AI instead" button.
 - **Touch up** any result: erase/restore brush (size, hardness, pen pressure), magic wand erase/restore,
   zoom and pan, "show removed areas" tint, undo/redo. Keyboard: E/R brush, W wand, `[` `]` size, Ctrl+Z.
-- BiRefNet segmentation via [`@bg0/browser`](https://github.com/opencoredev/bg0) on the **GPU (WebGPU)** or **CPU (multi-threaded WebAssembly)**. A Processor control offers Auto / GPU / CPU, and each result reports what it actually ran on.
+- **Two AI models.** *Fast* (U²-Net-p, 4.6 MB) starts downloading when you add a photo that needs AI. *Best* (BiRefNet-lite,
+  up to ~190 MB) downloads only when you run it. An "Improve with Best AI" button upgrades a Fast result.
+- Best runs via [`@bg0/browser`](https://github.com/opencoredev/bg0) on the **GPU (WebGPU)** or **CPU (multi-threaded WebAssembly)**. A Processor control offers Auto / GPU / CPU, and each result reports what it actually ran on.
 - Real download progress for the model. Inference is shown as an indeterminate state because the library reports no per-step progress.
 - Before/after comparison slider, zoom (wheel, buttons, Fit, 1:1) and pan, on a transparency checkerboard.
 - Backdrop preview: transparent, white, black, neutral greys, a custom colour or an uploaded image.
 - Exports the transparent PNG (an untouched AI result is saved exactly as the library produced it), plus an optional composite in PNG, JPEG or WebP.
-- **Upscale this cutout →** hands the transparent PNG straight to the upscaler.
+- **Edit this cutout** and **Upscale this cutout →** hand the transparent PNG straight to the other tools.
+
+**Edit**
+- Move, scale and rotate the subject over its own photo, a colour or a new photo, with snapping, undo and redo.
+- **Harmonize**: automatic colour matching, light wrap and a shadow, with a before/after divider. It is colour statistics, not AI,
+  and does not relight the subject.
+- Background blur, crop presets, a product-shot preset, light and colour adjustments, sharpening, outline and shadow.
+- Exports PNG, JPEG or WebP, or sends the result to the upscaler. Also opens a photo on its own.
 
 **Image Upscaler**
 - ESRGAN-Slim 2×, 3× and 4× via [UpscalerJS](https://upscalerjs.com). The browser-unsuitable 8× model is not offered.
@@ -32,7 +42,7 @@ The site has two routes: a landing page at `/` (it loads no editor or ML code) a
 - Transparency-aware: see [AI upscaling and alpha](#ai-upscaling-and-alpha).
 - Export to PNG (keeps alpha), JPEG (flattened onto white, with a warning) or WebP where the browser can encode it, with a quality control for lossy formats.
 
-Both tools stay mounted, so switching tabs never loses a result.
+Tools stay mounted once opened, so switching tabs never loses a result.
 
 **Interaction and motion.** Everything is driven by critically damped, interruptible springs
 ([Motion](https://motion.dev)): the sliding tab indicator, tool transitions, staggered inspector
@@ -52,11 +62,13 @@ Inference: `@bg0/browser` (Transformers.js + ONNX Runtime Web) and `upscaler` + 
 
 ```
 src/
-  App.tsx                         tool tabs and the cutout → upscaler handoff
+  App.tsx                         tool tabs and the handoffs between tools
   features/background-removal/    Background Remover screen
+  features/edit/                  Edit screen: stage, gestures, undo history
   features/image-upscaling/       Upscaler screen
   components/                     CompareView, DropZone, ExportControls, About, small UI parts
-  services/background-removal/    engine.ts (only file importing bg0) + error mapping
+  services/background-removal/    engine.ts (only file importing bg0), Fast model worker, error mapping
+  services/compositing/           layered renderer, blur, colour matching (Harmonize)
   services/upscaling/             engine.ts (only file importing tfjs/upscaler) + alpha-aware pipeline
   services/image-processing/      decode, resize, encode, export, download
   utils/                          validation, size limits, filenames, pure RGBA helpers
@@ -77,7 +89,10 @@ subject from a backdrop of the same colour; that is what the AI path is for.
 
 ### AI method
 
-`@bg0/browser` decodes the image, runs BiRefNet-lite (512×512 input) through ONNX Runtime Web, and
+**Fast** runs U²-Net-p in its own worker on the CPU, so the page stays responsive. It is a small general-purpose model: good on
+clear subjects, weaker on dark, low-contrast areas, where parts of clothing or fur can come out see-through.
+
+**Best** goes through `@bg0/browser`, which decodes the image, runs BiRefNet-lite (512×512 input) through ONNX Runtime Web, and
 upsamples the predicted mask back to the original resolution as the PNG alpha channel. It tries
 WebGPU first. If WebGPU is missing, fails to load or returns a corrupt mask, the library remembers
 that for the browser and retries on WebAssembly. The result panel reports which one actually ran.
@@ -125,7 +140,8 @@ transparency with white.
 - There is no analytics, no telemetry and no persistent image storage. Object URLs are revoked when
   replaced, and tensors are disposed after each run.
 - **Model downloads are not image uploads.** On first use the browser fetches:
-  - BiRefNet-lite from `huggingface.co`: about 192 MB fp32 for WASM, smaller fp16 for WebGPU. bg0
+  - Fast model: U²-Net-p from `huggingface.co`, 4.6 MB, kept in the Cache API.
+  - Best model: BiRefNet-lite from `huggingface.co`: about 192 MB fp32 for WASM, smaller fp16 for WebGPU. bg0
     caches it in the Cache API or IndexedDB.
   - The ONNX Runtime WebAssembly runtime (about 21 MB, 5 MB gzipped) from `cdn.jsdelivr.net`, which
     is Transformers.js's default. This was verified in the production build. The build also emits a
@@ -180,7 +196,7 @@ npm test             # Vitest unit tests (validation, limits, filenames, alpha p
 npm run typecheck
 npm run lint         # oxlint
 npm run test:e2e     # Playwright UI suite, desktop and mobile viewports, mocked inference
-npm run test:real    # opt-in: runs both REAL models end to end (downloads about 190 MB the first time)
+npm run test:real    # opt-in: runs the REAL models on the production build (downloads about 190 MB the first time)
 ```
 
 `test:e2e` starts `vite --mode e2e`. In that mode a Vite plugin swaps the two `engine.ts` modules
@@ -199,7 +215,8 @@ Fixtures in `e2e/fixtures` are generated by `python scripts/make-fixtures.py` (n
 - WebGPU correctness depends on the GPU driver. Where it fails the CPU is used, so there is no GPU speed-up on those devices.
 - Some image-processing steps (decode, mask compositing, alpha recombination) still run on the main thread.
 - The BiRefNet mask is predicted at 512×512 and upsampled, so very fine hair on large images can soften.
-- No manual mask brush yet.
+- The Fast model can leave dark clothing or fur partly see-through. Use Best or the touch-up brush.
+- Edit has no canvas zoom yet.
 - The output tensor is materialised in full, so very large upscales are memory bound. That is why the limits exist.
 - Model files are fetched from Hugging Face, and the ONNX Runtime binary from jsDelivr, on first use.
 - Keep the tab visible while upscaling: UpscalerJS yields between tiles with `requestAnimationFrame`, which browsers pause in background tabs, so it resumes when you return.
@@ -208,6 +225,6 @@ Fixtures in `e2e/fixtures` are generated by `python scripts/make-fixtures.py` (n
 
 PixelLift's own code has no license chosen yet. Dependencies and models are listed with their
 licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). In short: bg0 (Apache-2.0),
-BiRefNet-lite 512 ONNX (MIT, © 2024 ZhengPeng, © 2026 Studio Ludens V.O.F.), UpscalerJS and
+U²-Net-p (Apache-2.0), BiRefNet-lite 512 ONNX (MIT, © 2024 ZhengPeng, © 2026 Studio Ludens V.O.F.), UpscalerJS and
 ESRGAN-Slim (MIT © Kevin Scott; trained with idealo/image-super-resolution, Apache-2.0),
 Transformers.js and TensorFlow.js (Apache-2.0), ONNX Runtime Web and React (MIT), Lucide (ISC).
